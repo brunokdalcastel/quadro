@@ -1,0 +1,136 @@
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { AgentEvent } from '../types.js';
+import { mapClaudeLine, newClaudeState } from './claudeEvents.js';
+
+const dir = resolve(import.meta.dirname, '..', '..', '..', '..', 'tests', 'fixtures', 'claude');
+
+function run(name: string): AgentEvent[] {
+  const state = newClaudeState();
+  return readFileSync(join(dir, `${name}.ndjson`), 'utf8')
+    .trim()
+    .split('\n')
+    .flatMap((l) => mapClaudeLine(JSON.parse(l), state));
+}
+const types = (evs: AgentEvent[]) => evs.map((e) => e.type);
+
+describe('mapClaudeLine with real fixtures', () => {
+  it('simple turn: session, deltas, text.done, turn.end, idle', () => {
+    const evs = run('simple');
+    expect(evs[0]).toMatchObject({ type: 'session', model: expect.any(String) });
+    const deltas = evs.filter((e): e is Extract<AgentEvent, { type: 'text.delta' }> => e.type === 'text.delta');
+    const done = evs.find((e): e is Extract<AgentEvent, { type: 'text.done' }> => e.type === 'text.done');
+    expect(deltas.length).toBeGreaterThan(0);
+    expect(done).toBeDefined();
+    expect(deltas.every((d) => d.itemId === done?.itemId)).toBe(true);
+    expect(deltas.map((d) => d.delta).join('')).toBe(done?.text);
+    expect(evs.find((e) => e.type === 'turn.end')).toMatchObject({ reason: 'completed', lastText: done?.text });
+    expect(evs.at(-1)).toEqual({ type: 'status', status: 'idle' });
+  });
+
+  it('tool turn: tool.start then tool.end with the same id, then turn.end', () => {
+    const evs = run('tool');
+    const start = evs.find((e): e is Extract<AgentEvent, { type: 'tool.start' }> => e.type === 'tool.start');
+    const end = evs.find((e): e is Extract<AgentEvent, { type: 'tool.end' }> => e.type === 'tool.end');
+    expect(start).toMatchObject({ name: 'Bash', input: { command: expect.any(String) } });
+    expect(end).toMatchObject({ itemId: start?.itemId, ok: true });
+    expect(types(evs).indexOf('tool.start')).toBeLessThan(types(evs).indexOf('tool.end'));
+    expect(types(evs).indexOf('tool.end')).toBeLessThan(types(evs).indexOf('turn.end'));
+    expect(evs.some((e) => e.type === 'error')).toBe(false);
+  });
+
+  it('error turn: error event and turn.end with reason error', () => {
+    const evs = run('error');
+    expect(types(evs)).toContain('error');
+    expect(evs.find((e) => e.type === 'turn.end')).toMatchObject({ reason: 'error' });
+    expect(evs.at(-1)).toEqual({ type: 'status', status: 'idle' });
+  });
+});
+
+describe('mapClaudeLine edge cases', () => {
+  it('ignores junk and unknown types', () => {
+    const s = newClaudeState();
+    expect(mapClaudeLine(null, s)).toEqual([]);
+    expect(mapClaudeLine('x', s)).toEqual([]);
+    expect(mapClaudeLine({ type: 'rate_limit_event' }, s)).toEqual([]);
+    expect(mapClaudeLine({ type: 'system', subtype: 'status' }, s)).toEqual([]);
+  });
+
+  it('reports a failing quadro MCP server on init', () => {
+    const evs = mapClaudeLine(
+      {
+        type: 'system',
+        subtype: 'init',
+        session_id: 's1',
+        mcp_servers: [
+          { name: 'quadro', status: 'failed' },
+          { name: 'other', status: 'failed' },
+        ],
+      },
+      newClaudeState(),
+    );
+    expect(evs.filter((e) => e.type === 'error')).toHaveLength(1);
+    expect(evs[0]).toEqual({ type: 'session', sessionId: 's1' });
+  });
+
+  it('maps an aborted result to interrupted, without an error event', () => {
+    const evs = mapClaudeLine(
+      { type: 'result', subtype: 'error_during_execution', is_error: true, terminal_reason: 'aborted_streaming' },
+      newClaudeState(),
+    );
+    expect(evs.find((e) => e.type === 'turn.end')).toMatchObject({ reason: 'interrupted' });
+    expect(evs.some((e) => e.type === 'error')).toBe(false);
+  });
+
+  it('flattens array tool_result content, flags errors and caps output', () => {
+    const evs = mapClaudeLine(
+      {
+        type: 'user',
+        message: {
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 't1',
+              is_error: true,
+              content: [
+                { type: 'text', text: 'a' },
+                { type: 'text', text: 'b' },
+              ],
+            },
+          ],
+        },
+      },
+      newClaudeState(),
+    );
+    expect(evs).toEqual([{ type: 'tool.end', itemId: 't1', ok: false, output: 'a\nb' }]);
+    const big = mapClaudeLine(
+      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't2', content: 'z'.repeat(100_000) }] } },
+      newClaudeState(),
+    );
+    expect((big[0] as { output: string }).output.length).toBeLessThan(20_000);
+  });
+
+  it('text.done without prior stream events still gets an id', () => {
+    const evs = mapClaudeLine({ type: 'assistant', message: { content: [{ type: 'text', text: 'hi' }] } }, newClaudeState());
+    expect(evs).toEqual([{ type: 'text.done', itemId: 't1', text: 'hi' }]);
+  });
+});
+
+describe('quota errors (B4)', () => {
+  const now = 1_800_000_000_000;
+  const full = { type: 'rate_limit_event', rate_limit_info: { rateLimitType: 'five_hour', utilization: 1, resetsAt: 1_800_003_600 } };
+
+  it('a failed turn right after a full window is a quota error with resetsAt', () => {
+    const s = newClaudeState();
+    mapClaudeLine(full, s, now);
+    const out = mapClaudeLine({ type: 'result', subtype: 'success', is_error: true, result: 'Request failed' }, s, now + 5_000);
+    expect(out[0]).toEqual({ type: 'error', message: 'Request failed', reason: 'quota', resetsAt: 1_800_003_600 });
+  });
+
+  it('the limit text alone is enough; an ordinary failure is not quota', () => {
+    const s = newClaudeState();
+    expect(mapClaudeLine({ type: 'result', is_error: true, result: "You've hit your limit · resets 3pm" }, s, now)[0]).toMatchObject({ type: 'error', reason: 'quota' });
+    expect(mapClaudeLine({ type: 'result', is_error: true, result: 'tool crashed' }, newClaudeState(), now)[0]).toEqual({ type: 'error', message: 'tool crashed' });
+  });
+});

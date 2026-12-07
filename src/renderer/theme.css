@@ -1,0 +1,29 @@
+/* Design tokens. Every color in the UI comes from here (see docs/Spec-UI.md §1). */
+:root {
+  --bg-0: #0b0b0c;
+  --bg-1: #141416;
+  --bg-2: #1b1b1e;
+  --bg-3: #26262a;
+  --line: #2b2b30;
+  --line-strong: #3f3f46;
+  --fg: #f2f2f3;
+  --fg-2: #a1a1aa;
+  --fg-3: #5c5c66;
+  --accent: #3ab7f0;
+  --on-accent: #0b0b0c;
+  --ok: #22c55e;
+  --warn: #eab308;
+  --err: #ef4444;
+  --busy: #fb923c;
+  --hover: color-mix(in srgb, var(--fg) 9%, transparent);
+  --inset: color-mix(in srgb, var(--fg) 5%, transparent);
+  --input: rgba(0, 0, 0, 0.3);
+  --radius: 8px;
+  --titlebar-h: 36px;
+  --pane-head-h: 30px;
+  --pane-foot-h: 28px;
+  --grid-dot: #1e1e22;
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Code', 'Cascadia Mono', Consolas, monospace;
+  color-scheme: dark;
+}

@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["DOM", "DOM.Iterable", "ES2024"],
+    "jsx": "react-jsx",
+    "types": []
+  },
+  "include": ["src/shared", "src/renderer"],
+  "exclude": ["src/shared/**/*.test.ts", "src/shared/ids.ts"]
+}

@@ -1,0 +1,39 @@
+appId: dev.bruno.quadro
+productName: Quadro
+directories:
+  output: dist
+  buildResources: build
+# node-pty is native and runs in the embedded Node daemon, never in Electron: do not rebuild it.
+npmRebuild: false
+asar: true
+files:
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
+  - package.json
+  - '!**/*.map'
+  # Main/preload/renderer are fully bundled by Vite; node-pty ships via extraResources below.
+  - '!node_modules/**'
+# The daemon and MCP server run on the embedded Node 24 (resources/node/node.exe), outside the asar:
+#   resources/node/daemon/index.mjs, resources/node/mcp/index.mjs, resources/node/assets/*
+#   resources/node/node_modules/node-pty (found by Node's ESM resolution walking up from daemon/)
+# build/node-stage is assembled by tools/stage-node.mjs (which also filters node-pty and writes
+# out/main/node-manifest.json, checked by the main process before starting the daemon).
+extraResources:
+  - from: build/node-stage
+    to: node
+  # electron-builder skips nested node_modules folders when copying a directory: list it on its own.
+  - from: build/node-stage/node_modules
+    to: node/node_modules
+win:
+  target:
+    - target: dir
+      arch: x64
+  icon: build/icon.ico
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  enableCookieEncryption: true

@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2024"],
+    "types": ["node"]
+  },
+  "include": [
+    "src/shared",
+    "src/daemon",
+    "src/mcp",
+    "src/main",
+    "src/preload",
+    "tests",
+    "electron.vite.config.ts",
+    "vite.node.config.ts",
+    "vitest.config.ts"
+  ]
+}

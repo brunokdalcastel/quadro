@@ -1,0 +1,176 @@
+// Quadro daemon entry point. Run with: node --disable-warning=ExperimentalWarning out/daemon/index.mjs
+import { pruneOrphans } from './git/worktrees.js';
+import { TurnSnapshots } from './git/changes.js';
+import { CodexHarness } from './harnesses/codex/codexHarness.js';
+import { UsageService } from './usage/usageService.js';
+import { APP_VERSION } from '../shared/version.js';
+import { dataDir, dbPath, logsDir } from './config/paths.js';
+import { createLogger } from './log.js';
+import { EXIT_ALREADY_RUNNING, isDaemonRunning, readDaemonInfo, removeDaemonInfo, writeDaemonInfo } from './lifecycle/lock.js';
+import { loadOrCreateToken } from './security/token.js';
+import { createHttpServer, listenLoopback } from './server/http.js';
+import { RpcRouter } from './server/rpc.js';
+import { attachWebSocket } from './server/ws.js';
+import { openDb } from './store/db.js';
+import { createStore } from './store/index.js';
+import { PtyManager } from './pty/ptyManager.js';
+import { registerHandlers } from './handlers.js';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AgentManager } from './agents/agentManager.js';
+import { PaneTokens } from './control/paneTokens.js';
+import { createControlHandler } from './control/controlRoutes.js';
+import { CoordinatorTools } from './orchestration/coordinatorTools.js';
+import { LeadEvents } from './orchestration/leadEvents.js';
+import { Orchestrator } from './orchestration/orchestrator.js';
+import { WaitRegistry } from './orchestration/waits.js';
+import { TeamLimitGuard } from './orchestration/teamLimits.js';
+import { ResumeTracker } from './agents/resume.js';
+import { paneEventData, ProjectEventRecorder } from './store/projectEvents.js';
+import { SearchIndexer } from './store/searchIndexer.js';
+import { PaneSchema } from '../shared/types.js';
+
+async function main(): Promise<void> {
+  dataDir(); // creates the directory tree
+  const log = createLogger(logsDir());
+
+  // 1. single instance
+  if (await isDaemonRunning(await readDaemonInfo())) {
+    console.error('quadro-daemon: already running');
+    process.exit(EXIT_ALREADY_RUNNING);
+  }
+
+  // 2. token, db
+  const token = await loadOrCreateToken();
+  const db = openDb(dbPath());
+  const store = createStore(db);
+
+  // 3. server
+  const startedAt = Date.now();
+  const router = new RpcRouter(log);
+  const tokens = new PaneTokens();
+  let port = 0;
+  const snapshots = new TurnSnapshots();
+  const agents = new AgentManager({
+    store,
+    router,
+    log,
+    tokens,
+    getUrl: () => `http://127.0.0.1:${port}`,
+    mcpEntry: process.env['QUADRO_MCP_ENTRY'] ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'mcp', 'index.mjs'),
+    // Snapshot of the shared folder at the start of each turn ("Mudanças" tab); isolated agents diff their worktree.
+    beforeSend: async (paneId) => {
+      const pane = store.panes.get(paneId);
+      if (pane?.kind !== 'agent' || pane.config.worktree) return;
+      const project = store.projects.get(pane.projectId);
+      if (project) await snapshots.begin(paneId, project.path);
+    },
+  });
+  const pty = new PtyManager(
+    {
+      onOutput: (paneId, data) => router.broadcast('term.output', { paneId, data }),
+      onExit: (paneId, code) => router.broadcast('term.exit', { paneId, code }),
+    },
+    log,
+  );
+
+  const usage = new UsageService({
+    store,
+    router,
+    log,
+    readCodex: () => new CodexHarness({ log, exeSetting: store.settings.get<string>('agent.codex.path') }).readRateLimits(),
+  });
+  const waits = new WaitRegistry((id) => ['starting', 'working', 'awaiting_approval'].includes(agents.state(id).status));
+  // Team quota limits (B3). Its callbacks reach objects created right below.
+  const guard: TeamLimitGuard = new TeamLimitGuard({
+    store,
+    router,
+    agents,
+    usage,
+    log,
+    report: (pane, ev) => leadEvents.report(pane, ev),
+    onRelease: (team) => {
+      if (team.config.role === 'coordinator') leadEvents.wake(team.projectId);
+      else coordinatorTools.flushLater(team.id);
+    },
+    onDeliver: (pane) => waits.markSent(pane.id),
+  });
+  const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard });
+  const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log, guard });
+  const leadEvents = new LeadEvents({ store, agents, log, isHeld: (id) => guard.isHeld(id) });
+  usage.onUpdate(() => guard.evaluateAll());
+  const http = createHttpServer({
+    token,
+    log,
+    startedAt,
+    resolvePaneToken: (t) => tokens.resolve(t),
+    control: createControlHandler({ agents, log, orchestrator, coordinatorTools }),
+  });
+  const ws = attachWebSocket(http, { token, router, log });
+
+  let shuttingDown = false;
+  const shutdown = async (reason: string): Promise<void> => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    log.info('shutting down', { reason });
+    await ws.close();
+    await new Promise<void>((r) => http.close(() => r()));
+    usage.stop();
+    guard.dispose();
+    indexer.stop();
+    leadEvents.dispose(); // leads exiting now must not wake the coordinator
+    await agents.stopAll();
+    await pty.closeAll();
+    db.close();
+    await removeDaemonInfo();
+    process.exit(0);
+  };
+
+  // Project event log (timeline) and the search index backfill (0.7).
+  const recorder = new ProjectEventRecorder({ store, log });
+  store.events.onAppend((event) => router.broadcast('events.appended', { projectId: event.projectId, event }));
+  agents.onEvent((paneId, e) => recorder.onAgentEvent(paneId, e));
+  router.tap((topic, data) => {
+    if (topic !== 'pane.created') return;
+    const pane = PaneSchema.safeParse(data);
+    if (pane.success) recorder.recordPane(pane.data, 'pane.created', paneEventData(pane.data));
+  });
+  const indexer = new SearchIndexer(db, store.settings);
+  agents.onEvent((paneId, e) => usage.ingest(paneId, e));
+  agents.onEvent((paneId, e) => {
+    if (e.type === 'turn.end' || (e.type === 'status' && e.status === 'exited')) {
+      snapshots.end(paneId);
+      router.broadcast('git.changed', { paneId });
+    }
+  });
+
+  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, indexer, onPaneClosed: (id) => {
+    recorder.forget(id);
+    waits.markClosed(id);
+    snapshots.forget(id);
+    guard.forget(id);
+  } });
+
+  port = await listenLoopback(http);
+  usage.start();
+  void indexer.start().catch((e) => log.warn('search backfill failed', { err: e instanceof Error ? e.message : String(e) }));
+  guard.start();
+  // Worktrees no pane uses any more are only logged: deleting work is the user's call (B1).
+  void (async () => {
+    const projects = store.projects.recent(100);
+    const used = projects.flatMap((p) => store.panes.listByProject(p.id)).flatMap((p) => (p.kind === 'agent' && p.config.worktree ? [p.config.worktree.path] : []));
+    const orphans = await pruneOrphans(projects.map((p) => p.path), used);
+    if (orphans.length > 0) log.info('orphan worktrees (not deleted)', { orphans });
+  })().catch((e) => log.warn('worktree prune failed', { err: e instanceof Error ? e.message : String(e) }));
+  await writeDaemonInfo({ pid: process.pid, port, version: APP_VERSION, startedAt, execPath: process.execPath });
+  log.info('ready', { pid: process.pid, port, version: APP_VERSION });
+  console.log(`quadro-daemon: ready on 127.0.0.1:${port}`);
+
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+}
+
+main().catch((e) => {
+  console.error('quadro-daemon: fatal', e instanceof Error ? e.message : e);
+  process.exit(1);
+});

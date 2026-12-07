@@ -1,0 +1,9 @@
+Quadro
+
+This product includes TypeScript type definitions generated from OpenAI Codex
+(https://github.com/openai/codex) with `codex app-server generate-ts`, located in
+src/daemon/harnesses/codex/protocol/. OpenAI Codex is licensed under the
+Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+
+Third-party npm dependencies are distributed under their own licenses
+(MIT, ISC, BSD-2-Clause, BSD-3-Clause and Apache-2.0), listed in package-lock.json.

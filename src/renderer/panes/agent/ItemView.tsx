@@ -1,0 +1,48 @@
+import type { ReactNode } from 'react';
+import type { Decision } from '../../../shared/types.js';
+import { ApprovalCard } from './items/ApprovalCard.js';
+import { AssistantMessage } from './items/AssistantMessage.js';
+import { ErrorItem } from './items/ErrorItem.js';
+import { LeadStatus } from './items/LeadStatus.js';
+import { ToolCall } from './items/ToolCall.js';
+import { TurnEnd } from './items/TurnEnd.js';
+import { UserMessage } from './items/UserMessage.js';
+import type { PaneName } from './toolLabels.js';
+import type { Item } from './transcriptModel.js';
+
+export interface ItemContext {
+  pending: Set<string>;
+  paneName: PaneName;
+  decide(approvalId: string, decision: Decision): void;
+  onPane(paneId: string): void;
+  /** Optional renderer for `[[painel:N]]` references in assistant text (coordinator bar). */
+  paneRef?: (n: number) => ReactNode;
+}
+
+/** One transcript item, the same in agent panes and in the coordinator bar. */
+export function ItemView({ it, ctx }: { it: Item; ctx: ItemContext }) {
+  switch (it.kind) {
+    case 'user':
+      return <UserMessage text={it.text} thumbs={it.thumbs} from={it.from} onPane={ctx.onPane} />;
+    case 'assistant':
+      return <AssistantMessage text={it.text} streaming={it.streaming} {...(ctx.paneRef && { paneRef: ctx.paneRef })} />;
+    case 'tool':
+      return <ToolCall name={it.name} input={it.input} done={it.done} ok={it.ok} output={it.output} paneName={ctx.paneName} />;
+    case 'approval':
+      return (
+        <ApprovalCard
+          title={it.title}
+          detail={it.detail}
+          decision={it.decision}
+          pending={ctx.pending.has(it.approvalId)}
+          onDecide={(d) => ctx.decide(it.approvalId, d)}
+        />
+      );
+    case 'error':
+      return <ErrorItem text={it.text} />;
+    case 'leadStatus':
+      return <LeadStatus text={it.text} events={it.events} more={it.more} onPane={ctx.onPane} />;
+    case 'turnEnd':
+      return <TurnEnd reason={it.reason} durationMs={it.durationMs} ts={it.ts} />;
+  }
+}

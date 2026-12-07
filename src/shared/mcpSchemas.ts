@@ -1,0 +1,170 @@
+import { z } from 'zod';
+import { WAIT_MAX_MS } from './limits.js';
+
+/** Schemas of the `quadro` MCP tools. Shared by the MCP server (registration) and the daemon (validation). */
+
+const PaneRef = z.string().min(1).max(100).describe('Pane id, or the pane number shown on the canvas');
+const Cursor = z.number().int().min(0).optional().describe('Cursor returned by the previous read; omit to start from the beginning');
+const TimeoutMs = z.number().int().min(0).max(WAIT_MAX_MS).default(120_000).describe(`Maximum wait in milliseconds (max ${WAIT_MAX_MS})`);
+
+export const AgentArg = z.enum(['claude', 'codex', 'antigravity', 'agy']);
+
+export const REGEX_MAX_LENGTH = 200;
+
+export const ToolSchemas = {
+  list_panes: z.object({}),
+  read_pane: z.object({ paneId: PaneRef, sinceCursor: Cursor }),
+  spawn_worker: z.object({
+    agent: AgentArg.describe('Which agent CLI runs the worker'),
+    prompt: z.string().min(1).max(64 * 1024).describe('First instruction for the worker'),
+    title: z.string().min(1).max(200).optional(),
+    model: z.string().min(1).max(100).optional(),
+    isolate: z
+      .boolean()
+      .optional()
+      .describe('Creates a git worktree and branch for this worker; you merge its branch yourself with git. Needs the project to be a git repository.'),
+  }),
+  send_to_worker: z.object({ workerId: PaneRef, message: z.string().min(1).max(64 * 1024) }),
+  wait_for_worker: z.object({ workerId: PaneRef, timeoutMs: TimeoutMs }),
+  wait_for_any: z.object({ ids: z.array(PaneRef).min(1).max(20), timeoutMs: TimeoutMs }),
+  read_worker_output: z.object({ workerId: PaneRef, sinceCursor: Cursor }),
+  list_workers: z.object({}),
+  interrupt_worker: z.object({ workerId: PaneRef }),
+  close_worker: z.object({ workerId: PaneRef }),
+  spawn_terminal: z.object({
+    command: z.string().min(1).max(4096).optional().describe('Typed into the shell after it starts'),
+    cwd: z.string().min(1).max(1024).optional().describe('Working directory; must be inside the project'),
+  }),
+  send_terminal_input: z.object({
+    terminalId: PaneRef,
+    input: z.string().max(16 * 1024),
+    enter: z.boolean().default(true).describe('Press Enter after the input'),
+  }),
+  read_terminal_output: z.object({
+    terminalId: PaneRef,
+    sinceLine: z.number().int().min(0).optional(),
+  }),
+  wait_for_terminal_pattern: z.object({
+    terminalId: PaneRef,
+    regex: z.string().min(1).max(REGEX_MAX_LENGTH),
+    timeoutMs: TimeoutMs,
+  }),
+  close_terminal: z.object({ terminalId: PaneRef }),
+  create_note: z.object({ title: z.string().min(1).max(200), body: z.string().max(256 * 1024) }),
+  notify_user: z.object({ message: z.string().min(1).max(500) }),
+} as const;
+
+export type ToolName = keyof typeof ToolSchemas;
+export const TOOL_NAMES = Object.keys(ToolSchemas) as ToolName[];
+export type ToolArgs<N extends ToolName> = z.infer<(typeof ToolSchemas)[N]>;
+
+export function isToolName(name: string): name is ToolName {
+  return Object.hasOwn(ToolSchemas, name);
+}
+
+/** Tools that can block for a long time (the HTTP response is kept alive while they wait). */
+export const LONG_TOOLS: ReadonlySet<string> = new Set(['wait_for_worker', 'wait_for_any', 'wait_for_terminal_pattern']);
+
+export const ToolDescriptions: Record<ToolName, string> = {
+  list_panes: 'List every pane of the project (agents, terminals, notes) with id, number, kind, title and status.',
+  read_pane: 'Read a pane: note body, terminal screen text, or a summarized agent transcript. Output is capped; use the returned cursor to continue.',
+  spawn_worker: 'Create a worker agent next to you and give it its first instruction. Returns immediately; use wait_for_worker or wait_for_any for the result.',
+  send_to_worker: 'Send a follow-up message to one of your workers. Fails with BUSY while the worker is still working.',
+  wait_for_worker: 'Block until a worker finishes its current turn (or the timeout passes). Returns its status and last message.',
+  wait_for_any: 'Block until the first of several workers finishes its turn (or the timeout passes). Prefer this over polling.',
+  read_worker_output: 'Read a worker transcript from a cursor. Output is capped; call again with nextCursor to continue.',
+  list_workers: 'List your workers with their current status.',
+  interrupt_worker: 'Interrupt the turn a worker is running.',
+  close_worker: 'Stop a worker and remove its pane. An isolated worker whose worktree has uncommitted changes keeps its folder and branch (the result says kept).',
+  spawn_terminal: 'Open a terminal pane next to you, optionally running a command.',
+  send_terminal_input: 'Type text into one of your terminals.',
+  read_terminal_output: 'Read terminal text from a line cursor. Output is capped; use nextLine to continue.',
+  wait_for_terminal_pattern: 'Block until new terminal output matches a regular expression (max 200 characters) or the timeout passes.',
+  close_terminal: 'Close one of your terminals and remove its pane.',
+  create_note: 'Create a note pane next to you, for example to leave results for the user.',
+  notify_user: 'Show a short notification to the user.',
+};
+
+// ---- project coordinator ----------------------------------------------------------
+
+export const PermissionModeArg = z.enum(['auto', 'ask', 'acceptEdits', 'bypass']);
+const PaneRefs = z.array(PaneRef).min(1).max(10);
+
+/** Tools of the project coordinator (`role:'coordinator'`). Scope: the coordinator's own project. */
+export const CoordinatorToolSchemas = {
+  list_teams: z.object({}),
+  list_panes: z.object({}),
+  read_pane: z.object({
+    paneId: PaneRef,
+    sinceCursor: Cursor.describe('Cursor returned by the previous read; omit to read the latest 64 KB'),
+  }),
+  create_team_lead: z.object({
+    prompt: z.string().min(1).max(64 * 1024).describe('First message to the new team lead: a self-contained task'),
+    title: z.string().min(1).max(200).optional(),
+    agent: AgentArg.optional().describe('Agent CLI of the lead (default: the same as yours)'),
+    model: z.string().min(1).max(100).optional().describe('Model id from that CLI catalog (default: the CLI default)'),
+    permissionMode: PermissionModeArg.optional().describe('Default: the same as yours'),
+  }),
+  send_message: z.object({
+    leadId: PaneRef,
+    message: z.string().min(1).max(64 * 1024),
+  }),
+  configure_team_lead: z
+    .object({
+      leadId: PaneRef,
+      agent: AgentArg.optional(),
+      model: z.string().min(1).max(100).optional(),
+      permissionMode: PermissionModeArg.optional(),
+    })
+    .refine((a) => a.agent !== undefined || a.model !== undefined || a.permissionMode !== undefined, 'give agent, model or permissionMode'),
+  interrupt_panes: z.object({ paneIds: PaneRefs }),
+  close_panes: z.object({
+    paneIds: PaneRefs,
+    includeTeam: z.boolean().default(false).describe('Closing a team lead also closes its workers, terminals and notes'),
+  }),
+  rename_panes: z.object({
+    items: z.array(z.object({ paneId: PaneRef, title: z.string().min(1).max(200) })).min(1).max(10),
+  }),
+  focus_panes: z.object({
+    paneIds: PaneRefs,
+    includeTeam: z.boolean().default(false).describe('Also show the team of each lead'),
+  }),
+  subscribe_pane_events: z
+    .object({ paneIds: z.array(PaneRef).max(50).optional(), all: z.boolean().optional().describe('Follow every team lead, including future ones') })
+    .refine((a) => a.all === true || (a.paneIds?.length ?? 0) > 0, 'give paneIds or all:true'),
+  unsubscribe_pane_events: z
+    .object({ paneIds: z.array(PaneRef).max(50).optional(), all: z.boolean().optional().describe('Stop following everything') })
+    .refine((a) => a.all === true || (a.paneIds?.length ?? 0) > 0, 'give paneIds or all:true'),
+  notify_user: z.object({ message: z.string().min(1).max(500) }),
+  suggest_next_actions: z.object({
+    suggestions: z
+      .array(z.object({ label: z.string().min(1).max(60), prompt: z.string().min(1).max(4000) }))
+      .max(4)
+      .describe('Replaces the previous suggestions; an empty list clears them'),
+  }),
+} as const;
+
+export type CoordinatorToolName = keyof typeof CoordinatorToolSchemas;
+export const COORDINATOR_TOOL_NAMES = Object.keys(CoordinatorToolSchemas) as CoordinatorToolName[];
+export type CoordinatorToolArgs<N extends CoordinatorToolName> = z.infer<(typeof CoordinatorToolSchemas)[N]>;
+
+export function isCoordinatorToolName(name: string): name is CoordinatorToolName {
+  return Object.hasOwn(CoordinatorToolSchemas, name);
+}
+
+export const CoordinatorToolDescriptions: Record<CoordinatorToolName, string> = {
+  list_teams: 'List the team leads of the project with CLI, model, permission mode, status, title, pane number, last activity and their team (workers, terminals, notes).',
+  list_panes: 'List every visible pane of the project (number, kind, title, status, owner).',
+  read_pane: 'Read a pane: agent transcript, terminal text or note. Without a cursor it returns the latest 64 KB; pass nextCursor to continue.',
+  create_team_lead: 'Create a team lead on the canvas and send it its first message. The CLI and model are checked before anything is created. Returns the pane number and whether the message was delivered.',
+  send_message: 'Send a message to a team lead. If it is working, the message is queued and delivered when its turn ends (queued:true).',
+  configure_team_lead: 'Change the CLI, model or permission mode of a team lead. If it is working, the change applies when its turn ends.',
+  interrupt_panes: 'Interrupt up to 10 agents (team leads or workers).',
+  close_panes: 'Close up to 10 panes; includeTeam also closes the team of a lead. Panes that are working are refused (interrupt them first).',
+  rename_panes: 'Rename up to 10 panes.',
+  focus_panes: 'Show panes (or a whole team) to the user on the canvas: selects and frames them.',
+  subscribe_pane_events: 'Follow team leads (paneIds or all). Their status changes reach you as automatic messages. Follow every lead you create.',
+  unsubscribe_pane_events: 'Stop following team leads (paneIds or all).',
+  notify_user: 'Show a short system notification to the user (only when Quadro is not in focus).',
+  suggest_next_actions: 'Offer up to 4 short next steps (label + prompt) as buttons under your reply. Replaces the previous ones; an empty list clears them.',
+};
