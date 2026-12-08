@@ -1,9 +1,11 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { SlashCommand } from '../../../shared/types.js';
 import { imagesBase64Size, MAX_IMAGES, MAX_TOTAL_IMAGES_BASE64 } from '../../../shared/images.js';
 import { Icon } from '../../components/Icon.js';
 import { useStore } from '../../state/store.js';
 import { prepareImage, roomLeft, type Attachment } from './images.js';
 import { PromptPicker } from './PromptPicker.js';
+import { applyCommand, filterCommands, slashQuery } from './slashMenu.js';
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -22,10 +24,12 @@ interface Props {
   disabledPlaceholder: string;
   /** Rejecting restores the draft. */
   onSend(text: string, images: OutgoingImage[]): Promise<void>;
+  /** Slash commands the agent's CLI accepts: typing `/` at the start opens a menu with them. */
+  commands?: readonly SlashCommand[];
 }
 
 /** Message box: textarea, image attachments (clip, paste, drop), prompt picker and Send. */
-export const Composer = forwardRef<ComposerHandle, Props>(function Composer({ disabled, placeholder, disabledPlaceholder, onSend }, ref) {
+export const Composer = forwardRef<ComposerHandle, Props>(function Composer({ disabled, placeholder, disabledPlaceholder, onSend, commands = [] }, ref) {
   const setError = useStore((s) => s.setError);
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -34,6 +38,32 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer({ di
   const area = useRef<HTMLTextAreaElement>(null);
   const attachmentsRef = useRef<Attachment[]>([]);
   attachmentsRef.current = attachments;
+  const [caret, setCaret] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+  const [active, setActive] = useState(0);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const query = disabled || dismissed ? null : slashQuery(text, caret);
+  const matches = query === null ? [] : filterCommands(commands, query);
+  const menuOpen = matches.length > 0;
+
+  useEffect(() => setActive(0), [query]);
+  useEffect(() => {
+    menuRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [active, menuOpen]);
+
+  const syncCaret = (el: HTMLTextAreaElement): void => setCaret(el.selectionStart ?? 0);
+
+  const pickCommand = (c: SlashCommand): void => {
+    const next = applyCommand(text, c.name);
+    setText(next.text);
+    setCaret(next.caret);
+    requestAnimationFrame(() => {
+      const el = area.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(next.caret, next.caret);
+    });
+  };
 
   useImperativeHandle(
     ref,
@@ -124,6 +154,26 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer({ di
           addFiles([...e.dataTransfer.files]);
         }}
       >
+        {menuOpen && (
+          <div className="ag-slash-menu" role="listbox" data-testid="slash-menu" ref={menuRef} onPointerDown={(e) => e.stopPropagation()}>
+            {matches.map((c, i) => (
+              <div
+                key={c.name}
+                role="option"
+                aria-selected={i === active}
+                className={i === active ? 'sel' : undefined}
+                title={c.description}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => pickCommand(c)}
+              >
+                <span className="ag-slash-name">/{c.name}</span>
+                {c.argumentHint && <span className="ag-slash-hint">{c.argumentHint}</span>}
+                {c.description && <span className="ag-slash-desc">{c.description}</span>}
+              </div>
+            ))}
+          </div>
+        )}
         <input
           ref={fileInput}
           type="file"
@@ -141,7 +191,15 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer({ di
           value={text}
           disabled={disabled}
           placeholder={disabled ? disabledPlaceholder : placeholder}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setDismissed(false);
+            syncCaret(e.target);
+          }}
+          onSelect={(e) => syncCaret(e.currentTarget)}
+          role="combobox"
+          aria-expanded={menuOpen}
+          aria-autocomplete="list"
           onPaste={(e) => {
             const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
             if (files.length > 0) {
@@ -150,6 +208,26 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer({ di
             }
           }}
           onKeyDown={(e) => {
+            if (menuOpen && !e.nativeEvent.isComposing) {
+              const pick = matches[Math.min(active, matches.length - 1)];
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                const step = e.key === 'ArrowDown' ? 1 : -1;
+                setActive((i) => (i + step + matches.length) % matches.length);
+                return;
+              }
+              if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+                e.preventDefault();
+                if (pick) pickCommand(pick);
+                return;
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setDismissed(true);
+                return;
+              }
+            }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               send();

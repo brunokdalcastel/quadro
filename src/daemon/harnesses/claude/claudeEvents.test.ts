@@ -134,3 +134,47 @@ describe('quota errors (B4)', () => {
     expect(mapClaudeLine({ type: 'result', is_error: true, result: 'tool crashed' }, newClaudeState(), now)[0]).toEqual({ type: 'error', message: 'tool crashed' });
   });
 });
+
+describe('slash commands', () => {
+  it('init lists names without terminal-only and internal ones; commands_changed brings descriptions', () => {
+    const state = newClaudeState();
+    const init = mapClaudeLine(
+      {
+        type: 'system',
+        subtype: 'init',
+        session_id: 's1',
+        slash_commands: ['grilling', 'doctor', '__remote', 'compact', 'grilling'],
+        terminal_slash_commands: ['doctor'],
+      },
+      state,
+    );
+    expect(init).toContainEqual({ type: 'commands', commands: [{ name: 'grilling' }, { name: 'compact' }] });
+    const changed = mapClaudeLine(
+      {
+        type: 'system',
+        subtype: 'commands_changed',
+        commands: [
+          { name: 'grilling', description: 'Grill the user. (user)', argumentHint: '' },
+          { name: 'doctor', description: 'x' },
+          { name: 'review', description: 'Review a PR', argumentHint: '<pr>' },
+          { description: 'no name' },
+        ],
+      },
+      state,
+    );
+    expect(changed).toEqual([
+      {
+        type: 'commands',
+        commands: [
+          { name: 'grilling', description: 'Grill the user. (user)' },
+          { name: 'review', description: 'Review a PR', argumentHint: '<pr>' },
+        ],
+      },
+    ]);
+  });
+
+  it('emits nothing when init has no slash_commands', () => {
+    const evs = mapClaudeLine({ type: 'system', subtype: 'init', session_id: 's1' }, newClaudeState());
+    expect(evs.some((e) => e.type === 'commands')).toBe(false);
+  });
+});

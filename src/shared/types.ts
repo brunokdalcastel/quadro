@@ -202,6 +202,10 @@ export const MessageFromSchema = z.object({
 });
 export type MessageFrom = z.infer<typeof MessageFromSchema>;
 
+/** A slash command or skill the agent's CLI accepts at the start of a message (`/name args`). */
+export const SlashCommandSchema = z.object({ name: z.string(), description: z.string().optional(), argumentHint: z.string().optional() });
+export type SlashCommand = z.infer<typeof SlashCommandSchema>;
+
 export const AgentEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session'), sessionId: z.string(), model: z.string().optional() }),
   z.object({ type: z.literal('status'), status: AgentStatusSchema, detail: z.string().optional() }),
@@ -237,6 +241,8 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('lead.status'), text: z.string(), events: z.array(LeadEventSchema), more: z.number().int().min(0) }),
   /** Account quota or context fill reported by the CLI. Not part of the transcript. */
   z.object({ type: z.literal('usage'), kind: UsageKindSchema, windows: z.array(UsageWindowSchema), plan: z.string().optional() }),
+  /** Slash commands and skills the CLI reported for this session. Not part of the transcript. */
+  z.object({ type: z.literal('commands'), commands: z.array(SlashCommandSchema) }),
 ]);
 export type AgentEvent = z.infer<typeof AgentEventSchema>;
 

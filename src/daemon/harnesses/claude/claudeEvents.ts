@@ -1,4 +1,5 @@
 import type { AgentEvent } from '../types.js';
+import type { SlashCommand } from '../../../shared/types.js';
 import { claudeUsageWindows, type UsageWindow } from '../../../shared/usage.js';
 import { classifyQuotaError } from '../quotaError.js';
 
@@ -12,6 +13,8 @@ export interface ClaudeState {
   /** Last quota windows from a `rate_limit_event`, and when (ms): classifies the error that ends a turn. */
   windows?: UsageWindow[];
   windowsAt?: number;
+  /** Commands the CLI only runs in its interactive terminal (from `init`): left out of the menu. */
+  terminalCommands?: string[];
 }
 export const newClaudeState = (): ClaudeState => ({ textSeq: 0, openText: [] });
 
@@ -34,6 +37,43 @@ function toolResultText(content: unknown): string {
   return '';
 }
 
+/** Names starting with `__` are internal to the CLI. */
+function offerable(name: string, terminal: readonly string[]): boolean {
+  return name.length > 0 && !name.startsWith('__') && !terminal.includes(name);
+}
+
+/** `init.slash_commands` (names only). */
+export function initCommands(obj: Obj, terminal: readonly string[]): SlashCommand[] {
+  const names = obj['slash_commands'];
+  if (!Array.isArray(names)) return [];
+  const seen = new Set<string>();
+  const out: SlashCommand[] = [];
+  for (const n of names) {
+    if (typeof n !== 'string' || !offerable(n, terminal) || seen.has(n)) continue;
+    seen.add(n);
+    out.push({ name: n });
+  }
+  return out;
+}
+
+/** `commands_changed.commands` (with descriptions). */
+export function changedCommands(obj: Obj, terminal: readonly string[]): SlashCommand[] | undefined {
+  const list = obj['commands'];
+  if (!Array.isArray(list)) return undefined;
+  const seen = new Set<string>();
+  const out: SlashCommand[] = [];
+  for (const c of list) {
+    if (!isObj(c)) continue;
+    const name = str(c['name']);
+    if (!name || !offerable(name, terminal) || seen.has(name)) continue;
+    seen.add(name);
+    const description = str(c['description'])?.trim();
+    const argumentHint = str(c['argumentHint'])?.trim();
+    out.push({ name, ...(description && { description }), ...(argumentHint && { argumentHint }) });
+  }
+  return out;
+}
+
 /** Pure mapping of one stream-json line from `claude -p` to agent events. */
 export function mapClaudeLine(obj: unknown, state: ClaudeState, now: number = Date.now()): AgentEvent[] {
   if (!isObj(obj)) return [];
@@ -47,6 +87,10 @@ export function mapClaudeLine(obj: unknown, state: ClaudeState, now: number = Da
       const model = str(obj['model']);
       out.push({ type: 'session', sessionId, ...(model !== undefined && { model }) });
     }
+    const terminal = obj['terminal_slash_commands'];
+    state.terminalCommands = Array.isArray(terminal) ? terminal.filter((t): t is string => typeof t === 'string') : [];
+    const commands = initCommands(obj, state.terminalCommands);
+    if (commands.length > 0) out.push({ type: 'commands', commands });
     const servers = obj['mcp_servers'];
     if (Array.isArray(servers)) {
       for (const s of servers) {
@@ -58,6 +102,12 @@ export function mapClaudeLine(obj: unknown, state: ClaudeState, now: number = Da
         }
       }
     }
+    return out;
+  }
+
+  if (type === 'system' && obj['subtype'] === 'commands_changed') {
+    const commands = changedCommands(obj, state.terminalCommands ?? []);
+    if (commands) out.push({ type: 'commands', commands });
     return out;
   }
 

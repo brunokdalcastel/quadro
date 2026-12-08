@@ -7,6 +7,7 @@ import {
   AgentConfigSchema,
   AgentEventSchema,
   AgentIdSchema,
+  SlashCommandSchema,
   AgentStatusSchema,
   CreatePaneSchema,
   DecisionSchema,
@@ -293,6 +294,8 @@ export const Methods = {
   'team.deleteTemplate': { params: Id, result: Empty },
   /** The whole current transcript of an agent pane as Markdown, with the suggested file name (C3). */
   'agent.exportMarkdown': { params: z.object({ paneId: z.string() }), result: z.object({ markdown: z.string(), defaultName: z.string() }) },
+  /** Slash commands for the composer menu: the pane's own session, else the last list seen for its CLI. */
+  'agent.commands': { params: z.object({ paneId: z.string() }), result: z.object({ commands: z.array(SlashCommandSchema) }) },
   /** Folder of the last export (null before the first one). */
   'export.lastDir': { params: Empty, result: z.object({ dir: z.string().nullable() }) },
   'export.setLastDir': { params: z.object({ dir: z.string().min(1).max(4096) }), result: Empty },
@@ -375,6 +378,8 @@ export const Topics = {
   'team.templates': z.array(TeamTemplateSchema),
   /** An agent's turn ended: its "Mudanças" tab reloads if open. */
   'git.changed': z.object({ paneId: z.string() }),
+  /** An agent CLI reported its slash commands: composers of that CLI reload `agent.commands`. */
+  'agent.commands': z.object({ paneId: z.string(), agent: AgentIdSchema }),
   /** A new entry of the project's event log (the timeline inserts it live). */
   'events.appended': z.object({ projectId: z.string(), event: ProjectEventSchema }),
 } as const satisfies Record<string, z.ZodType>;

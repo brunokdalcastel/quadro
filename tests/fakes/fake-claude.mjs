@@ -40,6 +40,22 @@ function init(mcpStatus) {
     permissionMode: 'default',
     tools: [],
     mcp_servers: mcpStatus ? [{ name: 'quadro', status: mcpStatus }] : [],
+    ...SLASH,
+  });
+  commandsChanged();
+}
+
+const SLASH = { slash_commands: ['fake-skill', 'review', 'doctor'], terminal_slash_commands: ['doctor'] };
+
+function commandsChanged() {
+  out({
+    type: 'system',
+    subtype: 'commands_changed',
+    commands: [
+      { name: 'fake-skill', description: 'Skill falsa do e2e' },
+      { name: 'review', description: 'Revisa um PR', argumentHint: '<pr>' },
+      { name: 'doctor', description: 'Só no terminal' },
+    ],
   });
 }
 
@@ -50,6 +66,10 @@ function replay(name) {
     if (o.type === 'system' && o.subtype === 'init') {
       initDone = true;
       o.session_id = sessionId;
+      Object.assign(o, SLASH);
+      out(o);
+      commandsChanged();
+      continue;
     } else if (o.session_id) o.session_id = sessionId;
     out(o);
   }

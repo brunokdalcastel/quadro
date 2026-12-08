@@ -3,6 +3,7 @@ import { pruneOrphans } from './git/worktrees.js';
 import { TurnSnapshots } from './git/changes.js';
 import { CodexHarness } from './harnesses/codex/codexHarness.js';
 import { UsageService } from './usage/usageService.js';
+import { SlashCommandService } from './agents/slashCommands.js';
 import { APP_VERSION } from '../shared/version.js';
 import { dataDir, dbPath, logsDir } from './config/paths.js';
 import { createLogger } from './log.js';
@@ -137,6 +138,8 @@ async function main(): Promise<void> {
   });
   const indexer = new SearchIndexer(db, store.settings);
   agents.onEvent((paneId, e) => usage.ingest(paneId, e));
+  const slashCommands = new SlashCommandService({ store, router, log });
+  agents.onEvent((paneId, e) => slashCommands.ingest(paneId, e));
   agents.onEvent((paneId, e) => {
     if (e.type === 'turn.end' || (e.type === 'status' && e.status === 'exited')) {
       snapshots.end(paneId);
@@ -144,8 +147,9 @@ async function main(): Promise<void> {
     }
   });
 
-  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, indexer, onPaneClosed: (id) => {
+  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, indexer, slashCommands, onPaneClosed: (id) => {
     recorder.forget(id);
+    slashCommands.forget(id);
     waits.markClosed(id);
     snapshots.forget(id);
     guard.forget(id);

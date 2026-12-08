@@ -122,6 +122,7 @@ export function reduce(items: Item[], e: AgentEvent, ts: number = Date.now(), se
       return cap([...items, { ...base, kind: 'leadStatus', text: e.text, events: e.events, more: e.more }]);
 
     case 'usage':
+    case 'commands':
     case 'session':
     case 'status':
       return items;

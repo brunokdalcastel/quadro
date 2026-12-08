@@ -326,6 +326,13 @@ button.danger:hover:not(:disabled) { border-color: var(--err); color: var(--err)
 .ag-input textarea:focus { border: none; }
 .ag-input.dragging { outline: 2px dashed var(--accent); outline-offset: -3px; background: var(--inset); }
 .ag-input-actions { display: flex; align-items: center; gap: 2px; }
+.ag-input { position: relative; }
+.ag-slash-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 50; max-height: 260px; overflow-y: auto; padding: 4px; background: var(--bg-3); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+.ag-slash-menu > div { display: flex; align-items: baseline; gap: 8px; padding: 4px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.ag-slash-menu > div.sel { background: var(--hover); }
+.ag-slash-name { flex: none; color: var(--fg); font-family: var(--font-mono); }
+.ag-slash-hint { flex: none; color: var(--fg-3); }
+.ag-slash-desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg-2); font-size: 12px; }
 .ag-send { height: 32px; padding: 0 14px; }
 .ag-foot { display: flex; align-items: center; gap: 6px; flex: none; height: var(--pane-foot-h); padding: 0 10px; border-top: 1px solid var(--line); font-size: 11px; color: var(--fg-2); }
 .ag-foot-select { max-width: 180px; padding: 1px 4px; border: none; background: transparent; color: var(--fg-2); font-size: 11px; cursor: pointer; }

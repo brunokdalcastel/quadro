@@ -36,6 +36,7 @@ import {
 import { readSuggestions, writeSuggestions } from './orchestration/coordinatorTools.js';
 import type { ExplorerPrefs } from '../shared/protocol.js';
 import type { SearchIndexer } from './store/searchIndexer.js';
+import type { SlashCommandService } from './agents/slashCommands.js';
 
 export interface HandlerContext {
   router: RpcRouter;
@@ -55,6 +56,8 @@ export interface HandlerContext {
   guard?: TeamLimitGuard;
   /** Backfill of the search index (history from before 0.7). */
   indexer?: SearchIndexer;
+  /** Slash commands reported by the agents' CLIs (composer menu). */
+  slashCommands?: SlashCommandService;
 }
 
 export function registerHandlers(ctx: HandlerContext): void {
@@ -485,6 +488,7 @@ export function registerHandlers(ctx: HandlerContext): void {
     );
     return { markdown, defaultName: defaultExportName(project.name, pane.number, new Date(now)) };
   });
+  router.register('agent.commands', ({ paneId }) => ({ commands: ctx.slashCommands?.forPane(paneId) ?? [] }));
   router.register('export.lastDir', () => {
     const dir = store.settings.get<unknown>('export.lastDir');
     return { dir: typeof dir === 'string' ? dir : null };

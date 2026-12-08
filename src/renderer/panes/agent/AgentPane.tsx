@@ -9,6 +9,7 @@ import { AgentFooter, AgentHeader } from './AgentChrome.js';
 import { Composer, type ComposerHandle } from './Composer.js';
 import { ItemView, type ItemContext } from './ItemView.js';
 import { useTranscript } from './useTranscript.js';
+import { useSlashCommands } from './useSlashCommands.js';
 import { ChangesView, useChangesSummary } from './ChangesView.js';
 import { HeldBanner, useTeam } from './TeamLimitControl.js';
 import { FindBar, usePaneFind } from '../../search/FindBar.js';
@@ -46,6 +47,7 @@ function AgentPaneView({ pane, frame, onCleared }: { pane: AgentData; frame: Fra
   const find = usePaneFind(pane.id, t.items, t.scroller);
   const showChanges = tab === 'changes' && changes.mode !== 'none' && !find.open;
   const composer = useRef<ComposerHandle>(null);
+  const commands = useSlashCommands(pane.id, pane.config.agent);
   useRevealRequest(pane.id, t, () => setTab('chat'));
   usePromptRequest(pane.id, composer);
 
@@ -97,6 +99,7 @@ function AgentPaneView({ pane, frame, onCleared }: { pane: AgentData; frame: Fra
         placeholder="continuar · Enter envia · Shift+Enter quebra linha"
         disabledPlaceholder={STATUS_LABEL[t.status]}
         onSend={t.send}
+        commands={commands}
       />
       <AgentFooter pane={pane} busy={t.busy} team={team} />
     </div>

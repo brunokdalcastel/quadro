@@ -84,6 +84,7 @@ Quando o agente pede aprovação, aparecem os botões **Permitir** e **Negar** n
 - **Abas:** **Conversa** e **Mudanças** (veja a [seção 9](#9-aba-mudanças-e-worktrees)).
 - **Rodapé:** modelo, modo de permissão e, no líder, o limite de cota do time.
 - **Imagens:** anexe pelo clipe, cole (Ctrl+V) ou arraste para o campo de mensagem. Até 20 imagens por mensagem.
+- **Comandos e skills (`/`):** digite `/` no começo da mensagem para ver os comandos e skills que o CLI aceita (as suas skills, plugins e comandos do Claude Code, por exemplo). Continue digitando para filtrar, use as setas, **Enter** ou **Tab** para inserir e **Esc** para fechar. O CLI só informa a lista depois da primeira mensagem de uma sessão; o Quadro guarda a última lista de cada CLI e já mostra o menu nos painéis novos. Hoje só o Claude Code informa comandos; no Codex e no Antigravity o menu não aparece. Skills e MCPs são instalados pelo próprio CLI no terminal (`claude mcp add`, plugins, `~/.claude/skills`) e valem nos painéis abertos depois disso.
 - **Blocos de código** têm botão **Copiar**.
 - **Mensagens de outros agentes** aparecem como "Mensagem do Coordenador" ou "Mensagem do líder de time", separadas das suas.
 
@@ -239,6 +240,7 @@ Renomear e apagar ficam nos botões da linha do modelo. São até 50 modelos, co
 | Ctrl+F | Buscar dentro do agente em foco (ou do Coordenador) |
 | Ctrl+, | Configurações |
 | Enter / Shift+Enter | Enviar / quebrar linha no campo de mensagem |
+| `/` no começo da mensagem | Menu de comandos e skills do CLI (setas, Enter/Tab, Esc) |
 | Ctrl + roda do mouse | Zoom do canvas |
 | Shift+clique na barra de título | Selecionar vários painéis |
 | Esc | Fecha paleta, busca, diálogos e o painel maximizado |

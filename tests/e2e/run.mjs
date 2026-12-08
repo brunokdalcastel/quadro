@@ -387,7 +387,30 @@ try {
     return `sessões ${before} -> ${after}`;
   });
 
-  await scenario('11. daemon.shutdown e nenhum processo do e2e fica vivo', async () => {
+  await scenario('11. menu de comandos: / abre a lista do CLI, filtra, Enter insere e Esc fecha', async () => {
+    const input = '.pane-agent [data-testid="composer-input"]';
+    const menu = `document.querySelector('.pane-agent [data-testid="slash-menu"]')`;
+    const options = `[...(${menu}?.querySelectorAll('[role="option"] .ag-slash-name') ?? [])].map((e) => e.textContent)`;
+    const clear = `(() => { const t = document.querySelector('${input}'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, ''); t.dispatchEvent(new Event('input', { bubbles: true })); })()`;
+    await cdp.waitFor(`!!document.querySelector('${input}:not([disabled])')`, 20_000, 'composer enabled');
+    await cdp.evaluate(clear);
+    await cdp.type(input, '/');
+    await cdp.waitFor(`${options}.join(',') === '/fake-skill,/review'`, 10_000, 'menu with the fake CLI commands (terminal-only left out)');
+    await shot('slash-menu');
+    await cdp.send('Input.insertText', { text: 'rev' });
+    await cdp.waitFor(`${options}.join(',') === '/review'`, 5_000, 'menu filtered to /review');
+    if (!(await cdp.evaluate(`${menu}.textContent.includes('Revisa um PR')`))) throw new Error('description missing');
+    await cdp.key('Enter');
+    await cdp.waitFor(`document.querySelector('${input}').value === '/review ' && !${menu}`, 5_000, 'Enter inserted the command and closed the menu');
+    await cdp.evaluate(clear);
+    await cdp.type(input, '/');
+    await cdp.waitFor(`!!${menu}`, 5_000, 'menu reopened');
+    await cdp.key('Escape');
+    await cdp.waitFor(`!${menu} && document.querySelector('${input}').value === '/'`, 5_000, 'Esc closed the menu and kept the draft');
+    await cdp.evaluate(clear);
+  });
+
+  await scenario('12. daemon.shutdown e nenhum processo do e2e fica vivo', async () => {
     // Daemon children now: the shell of the terminal and the fake agent, besides the app and the daemon.
     const before = ourProcesses([...ours]);
     for (const pid of before) ours.add(pid);
