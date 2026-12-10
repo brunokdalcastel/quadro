@@ -34,6 +34,8 @@ export interface AgentManagerDeps {
   harnessFactory?: HarnessFactory;
   /** Runs before a message reaches the agent (turn snapshot for the "Mudanças" tab). Errors are logged, never thrown. */
   beforeSend?: (paneId: string) => Promise<void>;
+  /** Protected-path groups that apply to a pane (rules in effect, before the released ones are removed). */
+  protectedFor?: (paneId: string) => { name: string; paths: string[] }[];
 }
 
 interface Running {
@@ -77,6 +79,10 @@ export function transcriptItem(e: AgentEvent): { kind: string; text: string; met
       return { kind: 'turn.end', text: e.lastText, meta: { reason: e.reason } };
     case 'error':
       return { kind: 'error', text: e.message, meta: e.reason ? { reason: e.reason, ...(e.resetsAt !== undefined && { resetsAt: e.resetsAt }) } : undefined };
+    case 'guard.block':
+      return { kind: 'guard', text: e.rule, meta: { path: e.path, ...(e.released && { released: true }) } };
+    case 'guard.flag':
+      return { kind: 'guardFlag', text: e.rule, meta: { paths: e.paths } };
     case 'lead.status':
       return { kind: 'leadStatus', text: e.text, meta: { events: e.events, more: e.more } };
     default:
@@ -156,6 +162,11 @@ export class AgentManager {
     return () => this.listeners.delete(fn);
   }
 
+  /** Records and broadcasts an event the daemon itself produced for a pane (the guard's `guard.block`). */
+  inject(paneId: string, e: AgentEvent): void {
+    this.handleEvent(paneId, e);
+  }
+
   isRunning(paneId: string): boolean {
     return this.running.has(paneId);
   }
@@ -209,6 +220,7 @@ export class AgentManager {
           role,
           permissionMode: normalizePermissionMode(pane.config.permissionMode),
           ...(isReadOnlyRole(pane.config.workerRole) && { readOnly: true }),
+          ...(role === 'worker' && !isReadOnlyRole(pane.config.workerRole) && this.deps.protectedFor && { protectedPaths: this.guardedGroups(pane) }),
           ...(role === 'master' && { systemPrompt: this.takeover.delete(paneId) ? `${masterPrompt}\n\n${TAKEOVER_NOTE}` : masterPrompt }),
           requestApproval: (info) => this.askUser(paneId, info.title, info.detail).decision,
           mcp: {
@@ -425,6 +437,12 @@ export class AgentManager {
     }
 
     if (e.type === 'status' && e.status === 'exited') this.cleanup(paneId);
+  }
+
+  /** Groups the pane may not edit: the rules in effect minus what the user released for it. */
+  guardedGroups(pane: Extract<Pane, { kind: 'agent' }>): { name: string; paths: string[] }[] {
+    const released = new Set(pane.config.releasedRules ?? []);
+    return (this.deps.protectedFor?.(pane.id) ?? []).filter((g) => !released.has(g.name));
   }
 
   private saveSession(paneId: string, sessionId: string): void {

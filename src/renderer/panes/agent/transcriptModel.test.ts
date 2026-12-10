@@ -153,4 +153,20 @@ describe('transcriptModel lead status (§C3)', () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ kind: 'leadStatus', text: 'full', more: 1, events });
   });
+
+  it('guard.block adds an item; the release event flips it instead of adding another', () => {
+    let items = reduce([], { type: 'guard.block', rule: 'testes', path: 'tests/a.ts' });
+    expect(items).toMatchObject([{ kind: 'guard', rule: 'testes', path: 'tests/a.ts', released: false }]);
+    items = reduce(items, { type: 'guard.block', rule: 'testes', path: 'tests/a.ts', released: true });
+    expect(items).toMatchObject([{ kind: 'guard', released: true }]);
+    expect(reduce([], { type: 'guard.block', rule: 'x', path: 'p', released: true })).toEqual([]);
+  });
+
+  it('persisted guard rows come back as the same items', () => {
+    const items = fromStored([
+      { seq: 1, kind: 'guard', text: 'testes', meta: { path: 'tests/a.ts' }, ts: 1 },
+      { seq: 2, kind: 'guard', text: 'testes', meta: { path: 'tests/a.ts', released: true }, ts: 2 },
+    ]);
+    expect(items).toMatchObject([{ kind: 'guard', rule: 'testes', path: 'tests/a.ts', released: true }]);
+  });
 });

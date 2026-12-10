@@ -15,6 +15,8 @@ export interface StartOptions {
   systemPrompt?: string;
   /** Reviewer/investigator workers: the agent must not be able to edit files. */
   readOnly?: boolean;
+  /** Implementer workers: groups of project-relative globs the agent may not edit (already without the released ones). */
+  protectedPaths?: { name: string; paths: string[] }[];
   /** MCP server to expose as `quadro`. `env` is merged into the agent process env (holds the pane token). */
   mcp: { command: string; args: string[]; env: Record<string, string> };
   /**

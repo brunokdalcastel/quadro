@@ -1,9 +1,10 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { StartOptions } from '../types.js';
-import { buildClaudeArgs, mcpConfigJson, removeMcpConfig, writeMcpConfig } from './claudeArgs.js';
+import { buildClaudeArgs, claudeDenyRules, isDenialText, mcpConfigJson, removeMcpConfig, writeMcpConfig } from './claudeArgs.js';
 
 const base: StartOptions = {
   paneId: 'pane_1',
@@ -75,5 +76,38 @@ describe('MCP config', () => {
     removeMcpConfig('pane_x');
     expect(existsSync(p)).toBe(false);
     removeMcpConfig('pane_x'); // idempotent
+  });
+});
+
+const fixture = (n: string): { content: string; is_error: boolean } =>
+  JSON.parse(readFileSync(resolve(import.meta.dirname, '..', '..', '..', '..', 'tests', 'fixtures', 'claude', n), 'utf8')) as { content: string; is_error: boolean };
+
+describe('claudeDenyRules / protected paths', () => {
+  it('turns each glob into one Edit(/glob) rule, normalised and without duplicates', () => {
+    expect(claudeDenyRules([{ name: 'testes', paths: ['**/*.test.*', 'tests\\**', './x/**'] }, { name: 'ci', paths: ['**/*.test.*', '/.github/workflows/**'] }])).toEqual([
+      'Edit(/**/*.test.*)',
+      'Edit(/tests/**)',
+      'Edit(/x/**)',
+      'Edit(/.github/workflows/**)',
+    ]);
+    expect(claudeDenyRules([])).toEqual([]);
+  });
+
+  it('puts one --disallowedTools=Edit(...) per rule on the command line, in the = form', () => {
+    const a = buildClaudeArgs({ ...base, role: 'worker', protectedPaths: [{ name: 'testes', paths: ['**/tests/**', '**/CLAUDE.md'] }] }, 'c');
+    expect(a).toContain('--disallowedTools=Edit(/**/tests/**)');
+    expect(a).toContain('--disallowedTools=Edit(/**/CLAUDE.md)');
+    expect(buildClaudeArgs(base, 'c').filter((x) => x.includes('Edit('))).toEqual([]);
+  });
+
+  it('recognises the two refusals of the spike', () => {
+    for (const n of ['denied-edit.json', 'denied-bash.json']) {
+      const f = fixture(n);
+      expect(f.is_error).toBe(true);
+      expect(isDenialText(f.content)).toBe(true);
+    }
+    expect(isDenialText('Exit code 3\nout')).toBe(false);
+    expect(isDenialText('ENOENT: no such file')).toBe(false);
+    expect(isDenialText(undefined)).toBe(false);
   });
 });

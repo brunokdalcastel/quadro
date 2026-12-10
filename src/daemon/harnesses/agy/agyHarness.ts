@@ -12,6 +12,7 @@ import { nullLogger, type Logger } from '../../log.js';
 import { resolveAgentCommand, spawnAgentCommand, type SpawnedAgent } from '../exe.js';
 import type { AgentEvent, Harness, StartOptions } from '../types.js';
 import { assessCommandRisk } from '../riskyCommand.js';
+import { matchesProtected, relativeToCwd } from '../../rules/matchProtected.js';
 import { finishAgyTurn, flushText, mapAgyUpdate, newAgyState, parseAgyModels, type AgyState } from './mapUpdates.js';
 
 type SpawnFn = (args: string[], opts: { cwd: string; env: NodeJS.ProcessEnv }) => SpawnedAgent;
@@ -74,6 +75,37 @@ export function autoAllows(p: RequestPermissionRequest, mode: StartOptions['perm
   return !assessCommandRisk(text).risky;
 }
 
+/** The protected group an edit request touches, with the cwd-relative path (undefined for anything else). */
+export function protectedHit(
+  p: RequestPermissionRequest,
+  opts: Pick<StartOptions, 'cwd' | 'protectedPaths'>,
+): { rule: string; path: string } | undefined {
+  const groups = opts.protectedPaths ?? [];
+  if (groups.length === 0) return undefined;
+  const t = p.toolCall as { kind?: unknown; locations?: unknown; rawInput?: unknown };
+  const candidates: string[] = [];
+  if (Array.isArray(t.locations)) {
+    for (const l of t.locations) {
+      const path = (l as { path?: unknown } | null)?.path;
+      if (typeof path === 'string') candidates.push(path);
+    }
+  }
+  if (t.rawInput && typeof t.rawInput === 'object') {
+    const r = t.rawInput as Record<string, unknown>;
+    for (const k of ['path', 'file_path', 'filePath', 'target_file', 'TargetFile', 'AbsolutePath']) {
+      if (typeof r[k] === 'string') candidates.push(r[k]);
+    }
+  }
+  if (t.kind !== 'edit' && candidates.length === 0) return undefined;
+  if (t.kind !== 'edit' && t.kind !== 'delete' && t.kind !== 'move') return undefined;
+  for (const c of candidates) {
+    const rel = relativeToCwd(opts.cwd, c);
+    const hit = rel === undefined ? undefined : matchesProtected(rel, groups);
+    if (hit && rel !== undefined) return { rule: hit.name, path: rel };
+  }
+  return undefined;
+}
+
 function permissionDetail(p: RequestPermissionRequest): { title: string; detail: string } {
   const t = p.toolCall;
   const title = `Allow ${t.name ?? t.kind ?? 'tool'}?`;
@@ -117,6 +149,8 @@ export class AgyHarness implements Harness {
   /** `agentCapabilities.promptCapabilities.image` from `initialize`. */
   private imagesSupported = false;
   private pendingPrefix: string | undefined;
+  /** Protected rules the user allowed in this session. */
+  private readonly releasedRules = new Set<string>();
   private readonly log: Logger;
 
   constructor(private readonly deps: AgyHarnessDeps = {}) {
@@ -232,6 +266,17 @@ export class AgyHarness implements Harness {
   }
 
   private async onPermission(p: RequestPermissionRequest, opts: StartOptions): Promise<RequestPermissionResponse> {
+    const hit = protectedHit(p, { cwd: opts.cwd, protectedPaths: (opts.protectedPaths ?? []).filter((g) => !this.releasedRules.has(g.name)) });
+    if (hit && opts.requestApproval) {
+      this.emit({ type: 'guard.block', rule: hit.rule, path: hit.path });
+      const answer = await opts.requestApproval({ title: `Bloqueado pela regra ${hit.rule}. Liberar?`, detail: cap(`Edição em caminho protegido: ${hit.path}`, DETAIL_CAP) });
+      if (answer === 'allow') {
+        this.releasedRules.add(hit.rule);
+        this.emit({ type: 'guard.block', rule: hit.rule, path: hit.path, released: true });
+      }
+      const id = pickPermissionOption(p.options, answer);
+      return id === undefined ? { outcome: { outcome: 'cancelled' } } : { outcome: { outcome: 'selected', optionId: id } };
+    }
     const decision = isQuadroTool(p.toolCall) || autoAllows(p, opts.permissionMode) ? 'allow' : opts.requestApproval ? await opts.requestApproval(permissionDetail(p)) : 'deny';
     const optionId = pickPermissionOption(p.options, decision);
     return optionId === undefined ? { outcome: { outcome: 'cancelled' } } : { outcome: { outcome: 'selected', optionId } };

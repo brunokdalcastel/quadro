@@ -15,6 +15,8 @@ export type Item =
   | (Base & { kind: 'tool'; itemId: string; name: string; input: unknown; done: boolean; ok: boolean; output: string })
   | (Base & { kind: 'approval'; approvalId: string; title: string; detail: string; decision?: Decision })
   | (Base & { kind: 'error'; text: string })
+  | (Base & { kind: 'guard'; rule: string; path: string; released: boolean })
+  | (Base & { kind: 'guardFlag'; rule: string; paths: string[] })
   | (Base & { kind: 'leadStatus'; text: string; events: LeadEvent[]; more: number })
   | (Base & { kind: 'turnEnd'; reason: 'completed' | 'interrupted' | 'error'; durationMs?: number });
 
@@ -118,6 +120,16 @@ export function reduce(items: Item[], e: AgentEvent, ts: number = Date.now(), se
     case 'error':
       return cap([...closeStreaming(items), { ...base, kind: 'error', text: e.message }]);
 
+    case 'guard.block': {
+      const i = findLast(items, (x): x is Extract<Item, { kind: 'guard' }> => x.kind === 'guard' && x.rule === e.rule && x.path === e.path && !x.released);
+      const cur = i >= 0 ? items[i] : undefined;
+      if (e.released) return cur?.kind === 'guard' ? replaceAt(items, i, { ...cur, released: true }) : items;
+      return cap([...items, { ...base, kind: 'guard', rule: e.rule, path: e.path, released: false }]);
+    }
+
+    case 'guard.flag':
+      return cap([...items, { ...base, kind: 'guardFlag', rule: e.rule, paths: e.paths }]);
+
     case 'lead.status':
       return cap([...items, { ...base, kind: 'leadStatus', text: e.text, events: e.events, more: e.more }]);
 
@@ -155,6 +167,10 @@ export function storedToEvent(r: StoredItem): AgentEvent | undefined {
     }
     case 'error':
       return { type: 'error', message: r.text };
+    case 'guard':
+      return { type: 'guard.block', rule: r.text, path: str(meta['path']), ...(meta['released'] === true && { released: true }) };
+    case 'guardFlag':
+      return { type: 'guard.flag', rule: r.text, paths: Array.isArray(meta['paths']) ? meta['paths'].filter((p): p is string => typeof p === 'string') : [] };
     case 'leadStatus': {
       const events = Array.isArray(meta['events']) ? meta['events'].flatMap((x) => { const p = LeadEventSchema.safeParse(x); return p.success ? [p.data] : []; }) : [];
       const more = typeof meta['more'] === 'number' && meta['more'] >= 0 ? Math.floor(meta['more']) : 0;

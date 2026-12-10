@@ -1,4 +1,4 @@
-import { posix } from 'node:path';
+import { isAbsolute, posix, relative, resolve } from 'node:path';
 import type { ProtectedGroup } from '../../shared/rules.js';
 
 const norm = (s: string): string => s.replaceAll('\\', '/').replace(/^(\.\/)+/, '').replace(/^\/+/, '').toLowerCase();
@@ -20,4 +20,11 @@ export function matchesProtected(relPath: string, groups: readonly Pick<Protecte
     }
   }
   return undefined;
+}
+
+/** Path of the pane's cwd-relative form, or undefined when it is outside the cwd. */
+export function relativeToCwd(cwd: string, p: string): string | undefined {
+  const rel = relative(resolve(cwd), isAbsolute(p) ? resolve(p) : resolve(cwd, p));
+  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return undefined;
+  return rel.replaceAll('\\', '/');
 }

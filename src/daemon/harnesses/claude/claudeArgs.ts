@@ -27,6 +27,8 @@ export function buildClaudeArgs(opts: StartOptions, mcpConfigFile: string): stri
     // Its question box has no UI in headless mode: the answer always comes back empty.
     '--disallowedTools=AskUserQuestion',
   ];
+  // Protected paths: one deny rule per glob; it holds in every permission mode, bypass included. Anchored at the cwd.
+  for (const rule of claudeDenyRules(opts.protectedPaths ?? [])) args.push(`--disallowedTools=${rule}`);
   if (opts.readOnly) args.push('--permission-mode', 'plan');
   else if (opts.permissionMode === 'auto') args.push('--permission-mode', 'auto');
   else if (opts.permissionMode === 'acceptEdits') args.push('--permission-mode', 'acceptEdits');
@@ -35,6 +37,24 @@ export function buildClaudeArgs(opts: StartOptions, mcpConfigFile: string): stri
   if (opts.resumeSessionId) args.push('--resume', opts.resumeSessionId);
   if (opts.systemPrompt) args.push('--append-system-prompt', opts.systemPrompt);
   return args;
+}
+
+/** One `Edit(/<glob>)` per protected glob (Claude applies it to Edit, MultiEdit, Write and NotebookEdit). */
+export function claudeDenyRules(groups: readonly { name: string; paths: readonly string[] }[]): string[] {
+  const out = new Set<string>();
+  for (const g of groups) {
+    for (const raw of g.paths) {
+      const glob = raw.replaceAll('\\', '/').replace(/^(\.\/)+/, '').replace(/^\/+/, '');
+      if (glob !== '' && !/[()]/.test(glob)) out.add(`Edit(/${glob})`);
+    }
+  }
+  return [...out];
+}
+
+/** The two refusals a deny rule produces (see the spike in the 0.8 Spec): Edit/Write and Bash. */
+export function isDenialText(text: string | undefined): boolean {
+  if (!text) return false;
+  return /is in a directory that is denied by your permission settings|Permission to use .{1,2000}? has been denied/i.test(text);
 }
 
 export function mcpConfigPath(paneId: string): string {

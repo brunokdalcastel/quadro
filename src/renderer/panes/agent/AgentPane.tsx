@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { STATUS_LABEL, statusDot } from './status.js';
 import type { Pane } from '../../../shared/types.js';
 import { useStore } from '../../state/store.js';
+import { daemon } from '../../daemon/client.js';
 import { ToolGroup } from './items/ToolCall.js';
 import { toRows } from './toolLabels.js';
 import type { FrameControls } from '../../canvas/PaneFrame.js';
@@ -41,10 +42,23 @@ function AgentPaneView({ pane, frame, onCleared }: { pane: AgentData; frame: Fra
   const focusPane = useStore((s) => s.focusPane);
   const paneName = usePaneName(pane.projectId);
   const t = useTranscript(pane.id, { autoStart: 'new', sessionId: pane.config.sessionId });
-  const ctx: ItemContext = { pending: t.pending, paneName, decide: t.decide, onPane: (id) => focusPane(pane.projectId, id) };
   const changes = useChangesSummary(pane.id);
   const team = useTeam(pane.id);
   const guard = useWorkerGuard(pane.id, pane.config.role === 'worker');
+  const setError = useStore((s) => s.setError);
+  const releaseRule = useCallback(
+    (rule: string) => {
+      void daemon.call('worker.releaseRule', { paneId: pane.id, rule }).then(guard.reload, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    },
+    [pane.id, guard.reload, setError],
+  );
+  const ctx: ItemContext = {
+    pending: t.pending,
+    paneName,
+    decide: t.decide,
+    onPane: (id) => focusPane(pane.projectId, id),
+    ...(pane.config.role === 'worker' && { guard: { released: guard.guard?.releasedRules ?? pane.config.releasedRules ?? [], release: releaseRule } }),
+  };
   const [tab, setTab] = useState<'chat' | 'changes'>('chat');
   const find = usePaneFind(pane.id, t.items, t.scroller);
   const showChanges = tab === 'changes' && changes.mode !== 'none' && !find.open;

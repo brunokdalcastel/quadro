@@ -27,6 +27,7 @@ import { Orchestrator } from './orchestration/orchestrator.js';
 import { WaitRegistry } from './orchestration/waits.js';
 import { TeamLimitGuard } from './orchestration/teamLimits.js';
 import { RetryCap } from './orchestration/retryCap.js';
+import { GuardMonitor } from './rules/guardMonitor.js';
 import { RulesService } from './rules/rulesStore.js';
 import { ResumeTracker } from './agents/resume.js';
 import { paneEventData, ProjectEventRecorder } from './store/projectEvents.js';
@@ -54,12 +55,15 @@ async function main(): Promise<void> {
   const tokens = new PaneTokens();
   let port = 0;
   const snapshots = new TurnSnapshots();
+  // The rules service needs the store only; the agents ask it for the protected paths when they start.
+  let rulesRef: RulesService | undefined;
   const agents = new AgentManager({
     store,
     router,
     log,
     tokens,
     getUrl: () => `http://127.0.0.1:${port}`,
+    protectedFor: (paneId) => rulesRef?.forPane(paneId).protected ?? [],
     mcpEntry: process.env['QUADRO_MCP_ENTRY'] ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'mcp', 'index.mjs'),
     // Snapshot of the shared folder at the start of each turn ("Mudanças" tab); isolated agents diff their worktree.
     beforeSend: async (paneId) => {
@@ -100,7 +104,9 @@ async function main(): Promise<void> {
   });
   // Rules in three layers (default, project file, team adjustment) and the correction cap per worker (0.8).
   const rules = new RulesService({ store, router, log });
+  rulesRef = rules;
   const retries = new RetryCap({ store, router, log, rulesFor: (id) => rules.forPane(id) });
+  const guardMonitor = new GuardMonitor({ store, router, agents, log, groupsFor: (id) => rules.forPane(id).protected });
   const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries });
   const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log, guard });
   const leadEvents = new LeadEvents({ store, agents, log, isHeld: (id) => guard.isHeld(id) });
@@ -123,6 +129,7 @@ async function main(): Promise<void> {
     await new Promise<void>((r) => http.close(() => r()));
     usage.stop();
     guard.dispose();
+    guardMonitor.dispose();
     indexer.stop();
     leadEvents.dispose(); // leads exiting now must not wake the coordinator
     await agents.stopAll();
@@ -154,13 +161,14 @@ async function main(): Promise<void> {
     }
   });
 
-  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, rules, indexer, slashCommands, onPaneClosed: (id) => {
+  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, guardMonitor, rules, indexer, slashCommands, onPaneClosed: (id) => {
     recorder.forget(id);
     slashCommands.forget(id);
     waits.markClosed(id);
     snapshots.forget(id);
     guard.forget(id);
     retries.forget(id);
+    guardMonitor.forget(id);
     rules.forgetPane(id);
   } });
 

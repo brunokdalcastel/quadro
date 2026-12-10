@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { GuardMonitor } from '../src/daemon/rules/guardMonitor.js';
 import { AgentManager } from '../src/daemon/agents/agentManager.js';
 import { createControlHandler } from '../src/daemon/control/controlRoutes.js';
 import { PaneTokens } from '../src/daemon/control/paneTokens.js';
@@ -44,6 +45,7 @@ const agents = new AgentManager({
   tokens,
   getUrl: () => `http://127.0.0.1:${port}`,
   mcpEntry: join(root, 'out', 'mcp', 'index.mjs'),
+  protectedFor: () => [{ name: 'testes', paths: ['**/tests/**', '**/*.test.*'] }, { name: 'ci', paths: ['.github/workflows/**'] }],
   harnessFactory: () =>
     new ClaudeHarness({
       spawnOverride: (args, o) => {
@@ -270,5 +272,43 @@ describe('/control authentication', () => {
     const big = JSON.stringify({ tool_name: 'Bash', input: { x: 'a'.repeat(300 * 1024) } });
     expect((await fetch(url('/control/permission'), { method: 'POST', headers: h, body: big })).status).toBe(413);
     await agents.stop(paneId);
+  });
+
+  it('protected paths: implementer gets Edit(...) rules, a refusal becomes guard.block, release restarts with --resume without it', async () => {
+    mode = 'denied';
+    const monitor = new GuardMonitor({ store, router, agents, log: nullLogger, groupsFor: () => [{ name: 'testes', paths: ['**/tests/**', '**/*.test.*'] }] });
+    try {
+      const paneId = newAgentPane('worker');
+      await agents.start(paneId);
+      expect(lastArgs).toContain('--disallowedTools=Edit(/**/tests/**)');
+      expect(lastArgs).toContain('--disallowedTools=Edit(/.github/workflows/**)');
+      await agents.send(paneId, 'edit the tests');
+      const block = await waitFor(() => evOf(paneId, 'guard.block')[0], 20_000, 'guard.block');
+      expect(block).toMatchObject({ type: 'guard.block', rule: 'testes', path: 'tests/billing.test.ts' });
+      await waitFor(() => turnEnds(paneId)[0], 20_000, 'turn.end');
+      await waitFor(() => agents.state(paneId).status === 'idle', 5000, 'idle');
+
+      monitor.release(paneId, 'testes');
+      await waitFor(() => lastArgs.includes('--resume') && !lastArgs.includes('--disallowedTools=Edit(/**/tests/**)'), 10_000, 'restart without the rule');
+      expect(lastArgs).toContain('--disallowedTools=Edit(/.github/workflows/**)'); // the other group stays
+      const pane = store.panes.get(paneId);
+      expect(pane?.kind === 'agent' && pane.config.releasedRules).toEqual(['testes']);
+      await agents.stop(paneId);
+    } finally {
+      monitor.dispose();
+    }
+  });
+
+  it('read-only workers and leads get no Edit(...) rules', async () => {
+    mode = 'simple';
+    const project = store.projects.open(projectDir);
+    const reviewer = store.panes.create({ projectId: project.id, kind: 'agent', rect: { x: 0, y: 0, w: 400, h: 300 }, config: { agent: 'claude', role: 'worker', permissionMode: 'ask', workerRole: 'reviewer' } }).id;
+    await agents.start(reviewer);
+    expect(lastArgs.some((a) => a.includes('Edit('))).toBe(false);
+    await agents.stop(reviewer);
+    const lead = newAgentPane('master');
+    await agents.start(lead);
+    expect(lastArgs.some((a) => a.includes('Edit('))).toBe(false);
+    await agents.stop(lead);
   });
 });

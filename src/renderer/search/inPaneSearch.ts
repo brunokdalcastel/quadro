@@ -24,6 +24,8 @@ export function itemText(it: Item): string {
       return it.title;
     case 'tool':
     case 'turnEnd':
+    case 'guard':
+    case 'guardFlag':
       return '';
   }
 }

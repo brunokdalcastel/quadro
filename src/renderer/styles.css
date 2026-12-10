@@ -582,3 +582,7 @@ button.danger:hover:not(:disabled) { border-color: var(--err); color: var(--err)
 .tl-more { display: block; margin: 8px auto; border: none; background: transparent; color: var(--fg-3); font-size: 12px; }
 button.tl-more { cursor: pointer; text-decoration: underline; }
 .tl-error { color: var(--err); }
+.ag-guard { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); border-radius: 6px; }
+.ag-guard-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ag-guard button { font-size: 12px; padding: 2px 10px; }
+.ag-guard-done { color: var(--fg-dim, inherit); }

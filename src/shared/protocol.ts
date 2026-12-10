@@ -218,6 +218,7 @@ export const Methods = {
   /** Correction rounds of a worker against the cap. */
   'worker.guard': { params: z.object({ paneId: z.string() }), result: WorkerGuardSchema },
   /** "Liberar mais N": zeroes the worker's correction count and lifts the cap block. */
+  'worker.releaseRule': { params: z.object({ paneId: z.string(), rule: z.string().min(1).max(40) }), result: WorkerGuardSchema },
   'worker.releaseRetry': { params: z.object({ paneId: z.string() }), result: WorkerGuardSchema },
   /** Full-text search over the project's transcripts, archived coordinator conversations and notes, newest first. */
   'search.query': {

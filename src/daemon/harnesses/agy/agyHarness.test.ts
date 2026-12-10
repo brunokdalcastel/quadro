@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agyModeId, autoAllows, buildAgyArgs, isQuadroTool, pickPermissionOption } from './agyHarness.js';
+import { agyModeId, autoAllows, buildAgyArgs, isQuadroTool, pickPermissionOption, protectedHit } from './agyHarness.js';
 
 describe('agy helpers', () => {
   it('adds the skip flag only for bypass and always disables telemetry', () => {
@@ -46,5 +46,24 @@ describe('autoAllows', () => {
   it('sends destructive commands to the user', () => {
     expect(autoAllows(req('Run command', { command: 'Remove-Item -Recurse -Force C:/data' }), 'auto')).toBe(false);
     expect(autoAllows(req('Run git push --force'), 'auto')).toBe(false);
+  });
+});
+
+describe('protectedHit', () => {
+  const groups = [{ name: 'testes', paths: ['**/tests/**', '**/*.test.*'] }];
+  const cwd = 'C:\\proj';
+  const edit = (extra: Record<string, unknown>) => ({ sessionId: 's', options: [], toolCall: { toolCallId: 't', kind: 'edit', ...extra } }) as never;
+
+  it('finds the rule from locations or rawInput, relative to the cwd', () => {
+    expect(protectedHit(edit({ locations: [{ path: 'C:\\proj\\tests\\a.ts' }] }), { cwd, protectedPaths: groups })).toEqual({ rule: 'testes', path: 'tests/a.ts' });
+    expect(protectedHit(edit({ rawInput: { path: 'src/b.test.ts' } }), { cwd, protectedPaths: groups })).toEqual({ rule: 'testes', path: 'src/b.test.ts' });
+  });
+
+  it('ignores other paths, other kinds, paths outside the cwd and workers without rules', () => {
+    expect(protectedHit(edit({ locations: [{ path: 'C:\\proj\\src\\b.ts' }] }), { cwd, protectedPaths: groups })).toBeUndefined();
+    expect(protectedHit(edit({ locations: [{ path: 'C:\\other\\tests\\a.ts' }] }), { cwd, protectedPaths: groups })).toBeUndefined();
+    expect(protectedHit({ sessionId: 's', options: [], toolCall: { toolCallId: 't', kind: 'read', locations: [{ path: 'tests/a.ts' }] } } as never, { cwd, protectedPaths: groups })).toBeUndefined();
+    expect(protectedHit(edit({ locations: [{ path: 'tests/a.ts' }] }), { cwd })).toBeUndefined();
+    expect(protectedHit(edit({}), { cwd, protectedPaths: groups })).toBeUndefined();
   });
 });

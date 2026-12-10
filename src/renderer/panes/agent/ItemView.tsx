@@ -3,6 +3,7 @@ import type { Decision } from '../../../shared/types.js';
 import { ApprovalCard } from './items/ApprovalCard.js';
 import { AssistantMessage } from './items/AssistantMessage.js';
 import { ErrorItem } from './items/ErrorItem.js';
+import { GuardFlagItem, GuardItem } from './items/GuardItem.js';
 import { LeadStatus } from './items/LeadStatus.js';
 import { ToolCall } from './items/ToolCall.js';
 import { TurnEnd } from './items/TurnEnd.js';
@@ -17,6 +18,8 @@ export interface ItemContext {
   onPane(paneId: string): void;
   /** Optional renderer for `[[painel:N]]` references in assistant text (coordinator bar). */
   paneRef?: (n: number) => ReactNode;
+  /** Protected-path rules of this worker: which are released and how to release one (agent panes only). */
+  guard?: { released: string[]; release(rule: string): void };
 }
 
 /** One transcript item, the same in agent panes and in the coordinator bar. */
@@ -40,6 +43,10 @@ export function ItemView({ it, ctx }: { it: Item; ctx: ItemContext }) {
       );
     case 'error':
       return <ErrorItem text={it.text} />;
+    case 'guard':
+      return <GuardItem rule={it.rule} path={it.path} released={it.released || (ctx.guard?.released.includes(it.rule) ?? false)} {...(ctx.guard && { onRelease: () => ctx.guard?.release(it.rule) })} />;
+    case 'guardFlag':
+      return <GuardFlagItem rule={it.rule} paths={it.paths} />;
     case 'leadStatus':
       return <LeadStatus text={it.text} events={it.events} more={it.more} onPane={ctx.onPane} />;
     case 'turnEnd':

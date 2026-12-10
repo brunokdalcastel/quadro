@@ -140,6 +140,12 @@ export function transcriptToMarkdown(meta: ExportMeta, items: ExportItem[], maxB
       case 'error':
         note(`erro: ${it.text.trim().split('\n')[0] ?? ''}`);
         break;
+      case 'guard':
+        if (m['released'] !== true) note(`bloqueado pela regra ${it.text}: ${str(m['path'])}`);
+        break;
+      case 'guardFlag':
+        note(`editou caminho protegido (regra ${it.text})`);
+        break;
       case 'leadStatus': {
         const events: LeadEvent[] = Array.isArray(m['events'])
           ? m['events'].flatMap((x) => {

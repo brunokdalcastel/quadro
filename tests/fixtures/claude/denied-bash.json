@@ -1,0 +1,1 @@
+{"type":"tool_result","tool_use_id":"toolu_denied_bash","is_error":true,"content":"Permission to use Bash with command echo hi > tests/redir.txt has been denied."}

@@ -254,6 +254,10 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('usage'), kind: UsageKindSchema, windows: z.array(UsageWindowSchema), plan: z.string().optional() }),
   /** Slash commands and skills the CLI reported for this session. Not part of the transcript. */
   z.object({ type: z.literal('commands'), commands: z.array(SlashCommandSchema) }),
+  /** A protected-path rule stopped an edit before it happened (Claude deny rule, agy approval). */
+  z.object({ type: z.literal('guard.block'), rule: z.string(), path: z.string(), released: z.boolean().optional() }),
+  /** An edit to protected paths was found in the turn's diff (Fase 5). */
+  z.object({ type: z.literal('guard.flag'), rule: z.string(), paths: z.array(z.string()) }),
 ]);
 export type AgentEvent = z.infer<typeof AgentEventSchema>;
 
@@ -292,6 +296,9 @@ export const ProjectEventKindSchema = z.enum([
   'team.released',
   'retry.capped',
   'retry.released',
+  'rule.blocked',
+  'rule.flagged',
+  'rule.released',
 ]);
 export type ProjectEventKind = z.infer<typeof ProjectEventKindSchema>;
 

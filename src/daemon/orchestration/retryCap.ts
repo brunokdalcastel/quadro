@@ -100,7 +100,12 @@ export class RetryCap {
 
   state(paneId: string): WorkerGuard {
     const s = this.read(paneId);
-    return { retry: { count: s.count, cap: this.d.rulesFor(paneId).retryCap, capped: s.capped }, releasedRules: [] };
+    return { retry: { count: s.count, cap: this.d.rulesFor(paneId).retryCap, capped: s.capped }, releasedRules: this.releasedOf(paneId) };
+  }
+
+  private releasedOf(paneId: string): string[] {
+    const p = this.d.store.panes.get(paneId);
+    return p && p.kind === 'agent' ? [...(p.config.releasedRules ?? [])] : [];
   }
 
   /** A pane was closed: its counter goes too. */

@@ -10,7 +10,7 @@ export const KIND_GROUPS = {
   approvals: { label: 'Aprovações', kinds: ['approval.requested', 'approval.resolved'] },
   problems: { label: 'Erros e cota', kinds: ['error', 'quota'] },
   panes: { label: 'Painéis', kinds: ['pane.created', 'pane.closed'] },
-  teams: { label: 'Retenção e travas', kinds: ['team.held', 'team.released', 'retry.capped', 'retry.released'] },
+  teams: { label: 'Retenção e travas', kinds: ['team.held', 'team.released', 'retry.capped', 'retry.released', 'rule.blocked', 'rule.flagged', 'rule.released'] },
 } as const satisfies Record<string, { label: string; kinds: readonly ProjectEventKind[] }>;
 export type KindGroup = keyof typeof KIND_GROUPS;
 
@@ -94,6 +94,19 @@ export function eventLabel(e: Pick<ProjectEvent, 'kind' | 'data'>): string {
     }
     case 'retry.released':
       return 'correções liberadas';
+    case 'rule.blocked': {
+      const rule = str(d['rule']);
+      const path = str(d['path']);
+      return `edição barrada pela regra ${rule ?? '?'}${path ? `: ${short(path)}` : ''}`;
+    }
+    case 'rule.flagged': {
+      const rule = str(d['rule']);
+      return `editou caminho protegido (regra ${rule ?? '?'})`;
+    }
+    case 'rule.released': {
+      const rule = str(d['rule']);
+      return `regra ${rule ?? '?'} liberada`;
+    }
   }
 }
 
@@ -103,7 +116,11 @@ export function eventTone(kind: ProjectEventKind): 'ok' | 'warn' | 'bad' | 'mute
     case 'turn.completed':
     case 'team.released':
     case 'retry.released':
+    case 'rule.released':
       return 'ok';
+    case 'rule.blocked':
+    case 'rule.flagged':
+      return 'warn';
     case 'approval.requested':
     case 'team.held':
     case 'retry.capped':

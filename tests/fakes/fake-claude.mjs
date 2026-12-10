@@ -4,6 +4,7 @@
 //  - tool    calls the real quadro MCP server's permission_prompt (from --mcp-config), then answers
 //  - slow    streams text until interrupted (control_request) or 30 s pass
 //  - quota / quotaerr  report the 5 h window at 95% (turn completes) / 100% (turn fails with the limit text)
+//  - denied  tries to Edit tests/billing.test.ts and gets Claude's deny-rule refusal back (protected paths, 0.8)
 //  - edit    rewrites base.txt and creates fake-new.txt in its cwd ("Mudanças" tab), then answers
 import { readFileSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -154,6 +155,19 @@ async function turn(msg) {
     } else {
       out({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your limit · resets 3pm", session_id: sessionId, usage: {} });
     }
+  } else if (mode === 'denied') {
+    init();
+    const input = { file_path: 'tests/billing.test.ts', old_string: 'a', new_string: 'b' };
+    out({ type: 'assistant', message: { id: 'msg_d', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_denied1', name: 'Edit', input }] } });
+    out({
+      type: 'user',
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 'toolu_denied1', content: '<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>', is_error: true }],
+      },
+    });
+    textBlocks('The edit was refused.');
+    result({ result: 'The edit was refused.' });
   } else if (mode === 'edit') {
     init();
     writeFileSync(join(process.cwd(), 'base.txt'), 'changed by the fake agent\n');

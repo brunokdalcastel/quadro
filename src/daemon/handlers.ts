@@ -19,6 +19,7 @@ import { ZodError } from 'zod';
 import { DEFAULT_RULES } from '../shared/rules.js';
 import { teamOf, TeamLimitError, type TeamLimitGuard } from './orchestration/teamLimits.js';
 import { RetryCapError, type RetryCap } from './orchestration/retryCap.js';
+import type { GuardMonitor } from './rules/guardMonitor.js';
 import type { RulesService } from './rules/rulesStore.js';
 import { arrangeTeams } from './orchestration/layout.js';
 import { tx } from './store/db.js';
@@ -60,6 +61,7 @@ export interface HandlerContext {
   guard?: TeamLimitGuard;
   /** Correction cap per worker (0.8). */
   retries?: RetryCap;
+  guardMonitor?: GuardMonitor;
   /** Project and team rules (0.8). */
   rules?: RulesService;
   /** Backfill of the search index (history from before 0.7). */
@@ -449,6 +451,16 @@ export function registerHandlers(ctx: HandlerContext): void {
   };
   router.register('worker.guard', ({ paneId }) => {
     need(store.panes.get(paneId), 'pane');
+    return retryCall((r) => r.state(paneId));
+  });
+  router.register('worker.releaseRule', ({ paneId, rule }) => {
+    need(store.panes.get(paneId), 'pane');
+    if (!ctx.guardMonitor) throw new RpcError('INTERNAL', 'protected rules are not available');
+    try {
+      ctx.guardMonitor.release(paneId, rule);
+    } catch (e) {
+      throw new RpcError('BAD_REQUEST', e instanceof Error ? e.message : String(e));
+    }
     return retryCall((r) => r.state(paneId));
   });
   router.register('worker.releaseRetry', ({ paneId }) => {
