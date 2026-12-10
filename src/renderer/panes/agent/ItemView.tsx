@@ -19,7 +19,7 @@ export interface ItemContext {
   /** Optional renderer for `[[painel:N]]` references in assistant text (coordinator bar). */
   paneRef?: (n: number) => ReactNode;
   /** Protected-path rules of this worker: which are released and how to release one (agent panes only). */
-  guard?: { released: string[]; release(rule: string): void };
+  guard?: { released: string[]; release(rule: string): void; revertFile(path: string): Promise<void> };
 }
 
 /** One transcript item, the same in agent panes and in the coordinator bar. */
@@ -46,7 +46,7 @@ export function ItemView({ it, ctx }: { it: Item; ctx: ItemContext }) {
     case 'guard':
       return <GuardItem rule={it.rule} path={it.path} released={it.released || (ctx.guard?.released.includes(it.rule) ?? false)} {...(ctx.guard && { onRelease: () => ctx.guard?.release(it.rule) })} />;
     case 'guardFlag':
-      return <GuardFlagItem rule={it.rule} paths={it.paths} />;
+      return <GuardFlagItem rule={it.rule} paths={it.paths} {...(ctx.guard && { onRevert: ctx.guard.revertFile })} />;
     case 'leadStatus':
       return <LeadStatus text={it.text} events={it.events} more={it.more} onPane={ctx.onPane} />;
     case 'turnEnd':

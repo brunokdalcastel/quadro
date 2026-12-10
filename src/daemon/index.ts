@@ -28,6 +28,7 @@ import { WaitRegistry } from './orchestration/waits.js';
 import { TeamLimitGuard } from './orchestration/teamLimits.js';
 import { RetryCap } from './orchestration/retryCap.js';
 import { GuardMonitor } from './rules/guardMonitor.js';
+import { TurnFlagger, TurnFlags } from './rules/flagTurn.js';
 import { RulesService } from './rules/rulesStore.js';
 import { ResumeTracker } from './agents/resume.js';
 import { paneEventData, ProjectEventRecorder } from './store/projectEvents.js';
@@ -107,6 +108,8 @@ async function main(): Promise<void> {
   rulesRef = rules;
   const retries = new RetryCap({ store, router, log, rulesFor: (id) => rules.forPane(id) });
   const guardMonitor = new GuardMonitor({ store, router, agents, log, groupsFor: (id) => rules.forPane(id).protected });
+  const turnFlags = new TurnFlags();
+  const turnFlagger = new TurnFlagger({ store, agents, log, flags: turnFlags, snapshotFor: (id) => snapshots.get(id) });
   const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries });
   const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log, guard });
   const leadEvents = new LeadEvents({ store, agents, log, isHeld: (id) => guard.isHeld(id) });
@@ -156,6 +159,8 @@ async function main(): Promise<void> {
   agents.onEvent((paneId, e) => slashCommands.ingest(paneId, e));
   agents.onEvent((paneId, e) => {
     if (e.type === 'turn.end' || (e.type === 'status' && e.status === 'exited')) {
+      // The flag check keeps the turn's snapshot before the next turn can replace it; it runs in the background.
+      if (e.type === 'turn.end') void turnFlagger.onTurnEnd(paneId);
       snapshots.end(paneId);
       router.broadcast('git.changed', { paneId });
     }
@@ -169,6 +174,7 @@ async function main(): Promise<void> {
     guard.forget(id);
     retries.forget(id);
     guardMonitor.forget(id);
+    turnFlagger.forget(id);
     rules.forgetPane(id);
   } });
 

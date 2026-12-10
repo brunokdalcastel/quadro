@@ -52,12 +52,13 @@ function AgentPaneView({ pane, frame, onCleared }: { pane: AgentData; frame: Fra
     },
     [pane.id, guard.reload, setError],
   );
+  const revertFile = useCallback((path: string) => daemon.call('git.revertFile', { paneId: pane.id, path }).then(() => undefined), [pane.id]);
   const ctx: ItemContext = {
     pending: t.pending,
     paneName,
     decide: t.decide,
     onPane: (id) => focusPane(pane.projectId, id),
-    ...(pane.config.role === 'worker' && { guard: { released: guard.guard?.releasedRules ?? pane.config.releasedRules ?? [], release: releaseRule } }),
+    ...(pane.config.role === 'worker' && { guard: { released: guard.guard?.releasedRules ?? pane.config.releasedRules ?? [], release: releaseRule, revertFile } }),
   };
   const [tab, setTab] = useState<'chat' | 'changes'>('chat');
   const find = usePaneFind(pane.id, t.items, t.scroller);

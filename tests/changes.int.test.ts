@@ -210,3 +210,24 @@ describe('safety', () => {
     expect(r.files.find((x) => x.path === 'bin.dat')).toMatchObject({ status: 'A', binary: true });
   });
 });
+
+describe('protected-path flag (0.8 phase 5)', () => {
+  it('flags an edit to a protected path found in the turn diff, and reverting clears it', async () => {
+    const { protectedChanges } = await import('../src/daemon/rules/flagTurn.js');
+    const groups = [{ name: 'testes', paths: ['**/*.test.*', '**/tests/**'] }];
+    mkdirSync(join(repo, 'tests'), { recursive: true });
+    const t = targetFor(repo, undefined, await takeSnapshot(repo));
+    writeFileSync(join(repo, 'tests', 'x.test.ts'), 'it()\n');
+    writeFileSync(join(repo, 'src', 'a.txt'), 'one\nthree\n');
+    const flagged = protectedChanges((await changesFor(t)).files, groups);
+    expect(flagged).toEqual([{ rule: 'testes', paths: ['tests/x.test.ts'] }]);
+    await revertFile(t, 'tests/x.test.ts');
+    expect(protectedChanges((await changesFor(t)).files, groups)).toEqual([]);
+  });
+
+  it('a folder without git yields no changes and no error', async () => {
+    const plain = join(base, 'plain');
+    mkdirSync(plain);
+    expect((await changesFor(targetFor(plain, undefined, undefined))).mode).toBe('none');
+  });
+});
