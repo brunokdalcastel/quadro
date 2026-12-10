@@ -8,6 +8,7 @@ import { resolveAgentCommand, spawnAgentCommand, type SpawnedAgent } from '../ex
 import { JsonRpcClient } from '../jsonRpc.js';
 import { NdjsonReader } from '../ndjson.js';
 import type { AgentEvent, Harness, StartOptions } from '../types.js';
+import { readCodexTables } from './codexUserConfig.js';
 import { buildCodexArgs, CODEX_FALLBACK_MODELS, codexPolicy, type CodexPolicy } from './codexArgs.js';
 import { mapCodexNotification, newCodexState, type CodexState } from './mapEvents.js';
 import type { CommandExecutionRequestApprovalParams } from './protocol/v2/CommandExecutionRequestApprovalParams.js';
@@ -94,7 +95,7 @@ export class CodexHarness implements Harness {
 
     const policy = codexPolicy(opts.permissionMode, opts.readOnly === true);
     const env: NodeJS.ProcessEnv = { ...process.env, ...opts.mcp.env };
-    const proc = this.spawn(buildCodexArgs(opts.mcp), opts.cwd, env);
+    const proc = this.spawn(buildCodexArgs(opts.mcp, opts.lean ? readCodexTables(this.log) : undefined), opts.cwd, env);
     const child = proc.child;
     const rpc = this.connect(proc, (junk) => this.log.warn('codex non-json line', { paneId: opts.paneId, bytes: junk.length }));
     this.session = { proc, rpc };

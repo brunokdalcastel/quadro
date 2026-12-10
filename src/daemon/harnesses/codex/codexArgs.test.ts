@@ -27,6 +27,28 @@ describe('buildCodexArgs', () => {
   });
 });
 
+describe('buildCodexArgs lean', () => {
+  const mcp = { command: 'node', args: ['m.mjs'], env: { QUADRO_URL: 'u' } };
+
+  it('turns off the user servers and plugins with -c pairs', () => {
+    const a = buildCodexArgs(mcp, { mcpServers: ['node_repl', 'ai-memory'], plugins: ['github@openai-curated'] });
+    const tail = a.slice(buildCodexArgs(mcp).length);
+    expect(tail).toEqual([
+      '-c',
+      'mcp_servers.node_repl.enabled=false',
+      '-c',
+      'mcp_servers.ai-memory.enabled=false',
+      '-c',
+      'plugins."github@openai-curated".enabled=false',
+    ]);
+  });
+
+  it('never turns off quadro and skips names that would need quoting', () => {
+    const a = buildCodexArgs(mcp, { mcpServers: ['quadro', 'bad name', 'x.y'], plugins: [] });
+    expect(a).toEqual(buildCodexArgs(mcp));
+  });
+});
+
 describe('tomlString', () => {
   it('escapes quotes, backslashes and control characters', () => {
     expect(tomlString('a"b\\c\nd')).toBe('"a\\"b\\\\c\\nd"');

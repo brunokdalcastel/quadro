@@ -1,4 +1,5 @@
 import type { StartOptions } from '../types.js';
+import { MCP_NAME, type CodexTables } from './codexUserConfig.js';
 
 /** A TOML basic string. JSON string escaping is a valid subset (\\, \", \n, \uXXXX). */
 export function tomlString(s: string): string {
@@ -13,7 +14,7 @@ export function tomlStringArray(items: string[]): string {
  * `codex app-server` with the `quadro` MCP server injected through `-c` overrides.
  * The pane token is never in argv: `env_vars` only names variables that Codex copies from its own env.
  */
-export function buildCodexArgs(mcp: StartOptions['mcp']): string[] {
+export function buildCodexArgs(mcp: StartOptions['mcp'], off?: CodexTables): string[] {
   return [
     'app-server',
     '-c',
@@ -25,6 +26,9 @@ export function buildCodexArgs(mcp: StartOptions['mcp']): string[] {
     // wait_* tools block for minutes (Codex's default MCP tool timeout is 60 s) and permission prompts wait for the user.
     '-c',
     'mcp_servers.quadro.tool_timeout_sec=86400',
+    // Lean pane: the user's own servers and plugins are turned off for this process only (config.toml is untouched).
+    ...(off?.mcpServers ?? []).filter((n) => MCP_NAME.test(n) && n !== 'quadro').flatMap((n) => ['-c', `mcp_servers.${n}.enabled=false`]),
+    ...(off?.plugins ?? []).flatMap((id) => ['-c', `plugins.${tomlString(id)}.enabled=false`]),
   ];
 }
 

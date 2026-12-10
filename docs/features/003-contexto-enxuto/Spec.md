@@ -79,9 +79,9 @@ Base: Claude Code 2.1.341, Codex 0.170.0. Pasta descartável no scratchpad, `--m
 - Se o agy carrega MCPs globais e há como desligar, aplicar com `lean`. Senão, nada muda; registrar no progress.
 
 ### Verificação Fase 2
-- [ ] Testes unitários verdes.
-- [ ] Spikes (a), (b), (c) registrados no `docs/progress.md` com números.
-- [ ] Worker Claude real no Quadro dev: 1ª requisição ≤ 30 mil tokens (log `~/.claude/projects/<cwd>/<sessão>.jsonl`).
+- [x] Testes unitários verdes.
+- [x] Spikes (a), (b), (c) registrados no `docs/progress.md` com números.
+- [ ] Worker Claude real no Quadro dev: 1ª requisição ≤ 30 mil tokens (log `~/.claude/projects/<cwd>/<sessão>.jsonl`). *Parcial: CLI com os mesmos argumentos do worker enxuto, sem o daemon (MCP `quadro` falhou ao subir) = 25.166 tokens. Falta medir com o `quadro` conectado.*
 
 ## Fase 3: Troca pelo painel e pelo líder (E2)
 

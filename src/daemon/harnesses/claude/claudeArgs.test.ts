@@ -35,6 +35,16 @@ describe('buildClaudeArgs', () => {
     expect(a).not.toContain('--bare');
   });
 
+  it('adds the lean flags right after the MCP config only when lean', () => {
+    expect(buildClaudeArgs(base, 'c')).not.toContain('--strict-mcp-config');
+    expect(buildClaudeArgs(base, 'c')).not.toContain('--disable-slash-commands');
+    const a = buildClaudeArgs({ ...base, lean: true }, 'cfg.json');
+    const i = a.indexOf('--mcp-config');
+    expect(a.slice(i, i + 4)).toEqual(['--mcp-config', 'cfg.json', '--strict-mcp-config', '--disable-slash-commands']);
+    expect(a).not.toContain('--bare');
+    expect(a.some((x) => x.startsWith('--setting-sources'))).toBe(false);
+  });
+
   it('maps permission modes', () => {
     expect(buildClaudeArgs({ ...base, permissionMode: 'acceptEdits' }, 'c').join(' ')).toContain('--permission-mode acceptEdits');
     expect(buildClaudeArgs({ ...base, permissionMode: 'bypass' }, 'c').join(' ')).toContain('--permission-mode bypassPermissions');

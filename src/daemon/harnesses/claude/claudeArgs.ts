@@ -19,6 +19,8 @@ export function buildClaudeArgs(opts: StartOptions, mcpConfigFile: string): stri
     '--include-partial-messages',
     '--mcp-config',
     mcpConfigFile,
+    // Lean: only the `quadro` server (also drops the claude.ai connectors) and no skills or slash commands.
+    ...(opts.lean ? ['--strict-mcp-config', '--disable-slash-commands'] : []),
     '--permission-prompt-tool',
     PERMISSION_TOOL,
     // Our own tools never need the user's OK: the pane's role already decides what it may call.
