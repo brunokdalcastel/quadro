@@ -6,6 +6,7 @@ import { PromptLibrary } from './tabs/PromptLibrary.js';
 import { Canvas } from './canvas/Canvas.js';
 import { ContextMenu } from './canvas/ContextMenu.js';
 import { useStore } from './state/store.js';
+import { daemon } from './daemon/client.js';
 import { ProjectPicker } from './tabs/ProjectPicker.js';
 import { NewAgentDialog } from './panes/agent/NewAgentDialog.js';
 import { WorktreeCloseDialog } from './panes/agent/WorktreeCloseDialog.js';
@@ -116,6 +117,20 @@ export function App() {
           {notices.map((n) => (
             <div key={n.id} className="notice" onClick={() => dismissNotice(n.id)}>
               {n.text}
+              {n.action && (
+                <button
+                  className="primary"
+                  data-testid="notice-action"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const { method, paneId } = n.action!;
+                    dismissNotice(n.id);
+                    daemon.call(method, { paneId }).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+                  }}
+                >
+                  {n.action.label}
+                </button>
+              )}
             </div>
           ))}
         </div>

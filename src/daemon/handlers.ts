@@ -16,6 +16,7 @@ import { gitAvailable, headSha, repoRoot } from './git/git.js';
 import { createWorktree, worktreeStatus, WorktreeError } from './git/worktrees.js';
 import { changesFor, ChangesError, revertFile, targetFor, type TurnSnapshots } from './git/changes.js';
 import { TeamLimitError, type TeamLimitGuard } from './orchestration/teamLimits.js';
+import { RetryCapError, type RetryCap } from './orchestration/retryCap.js';
 import { arrangeTeams } from './orchestration/layout.js';
 import { tx } from './store/db.js';
 import { createTeam, duplicateTeam, DuplicateTeamError } from './panes/duplicateTeam.js';
@@ -54,6 +55,8 @@ export interface HandlerContext {
   snapshots?: TurnSnapshots;
   /** Team quota limits (B3). */
   guard?: TeamLimitGuard;
+  /** Correction cap per worker (0.8). */
+  retries?: RetryCap;
   /** Backfill of the search index (history from before 0.7). */
   indexer?: SearchIndexer;
   /** Slash commands reported by the agents' CLIs (composer menu). */
@@ -390,6 +393,23 @@ export function registerHandlers(ctx: HandlerContext): void {
       g.release(paneId);
       return g.info(paneId);
     });
+  });
+  const retryCall = <T>(fn: (r: RetryCap) => T): T => {
+    if (!ctx.retries) throw new RpcError('INTERNAL', 'correction cap is not available');
+    try {
+      return fn(ctx.retries);
+    } catch (e) {
+      if (e instanceof RetryCapError) throw new RpcError('BAD_REQUEST', e.message);
+      throw e;
+    }
+  };
+  router.register('worker.guard', ({ paneId }) => {
+    need(store.panes.get(paneId), 'pane');
+    return retryCall((r) => r.state(paneId));
+  });
+  router.register('worker.releaseRetry', ({ paneId }) => {
+    need(store.panes.get(paneId), 'pane');
+    return retryCall((r) => r.release(paneId));
   });
   router.register('agent.interrupt', ({ paneId }) =>
     agentCall(async () => {

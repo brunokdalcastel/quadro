@@ -10,7 +10,7 @@ export const KIND_GROUPS = {
   approvals: { label: 'Aprovações', kinds: ['approval.requested', 'approval.resolved'] },
   problems: { label: 'Erros e cota', kinds: ['error', 'quota'] },
   panes: { label: 'Painéis', kinds: ['pane.created', 'pane.closed'] },
-  teams: { label: 'Retenção', kinds: ['team.held', 'team.released'] },
+  teams: { label: 'Retenção e travas', kinds: ['team.held', 'team.released', 'retry.capped', 'retry.released'] },
 } as const satisfies Record<string, { label: string; kinds: readonly ProjectEventKind[] }>;
 export type KindGroup = keyof typeof KIND_GROUPS;
 
@@ -88,6 +88,12 @@ export function eventLabel(e: Pick<ProjectEvent, 'kind' | 'data'>): string {
     }
     case 'team.released':
       return 'time liberado';
+    case 'retry.capped': {
+      const cap = d['cap'];
+      return typeof cap === 'number' ? `chegou ao teto de ${cap} correções` : 'chegou ao teto de correções';
+    }
+    case 'retry.released':
+      return 'correções liberadas';
   }
 }
 
@@ -96,9 +102,11 @@ export function eventTone(kind: ProjectEventKind): 'ok' | 'warn' | 'bad' | 'mute
   switch (kind) {
     case 'turn.completed':
     case 'team.released':
+    case 'retry.released':
       return 'ok';
     case 'approval.requested':
     case 'team.held':
+    case 'retry.capped':
     case 'turn.interrupted':
       return 'warn';
     case 'error':

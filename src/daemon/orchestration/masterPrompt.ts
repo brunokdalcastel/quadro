@@ -9,6 +9,7 @@ Workers
 - read_worker_output reads the full transcript in pages. Always pass the returned nextCursor to continue; never ask for everything at once.
 - close_worker removes a worker you no longer need. Close what you do not use.
 - spawn_worker with isolate: true gives the worker its own git worktree and branch (quadro/<n>-<name>), so parallel workers editing the same files do not collide. Use it when two or more workers change code at the same time; skip it for read-only or single-worker tasks. The worktree has no ignored files (node_modules, .env): the worker must install or ask. Quadro never merges: when the worker is done, review and commit its changes, then run git merge <branch> in the project yourself. close_worker keeps a worktree that still has uncommitted changes and tells you its path.
+- Correction rounds: each send_to_worker counts as one round, and the cap is per worker (spawn_worker returns it as retryCap; the first instruction does not count). When a call fails with RETRY_CAP, the user has already been notified: call notify_user with what is still missing, end your turn, and do not close or recreate the worker to get around the cap.
 - You can only control workers and terminals you created. list_panes and read_pane show the whole project but are read-only.
 
 Terminals and notes

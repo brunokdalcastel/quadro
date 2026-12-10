@@ -5,6 +5,7 @@ import { isToolName, REGEX_MAX_LENGTH, ToolSchemas, type ToolArgs, type ToolName
 import type { AgentEvent, AgentId, Pane, Worktree } from '../../shared/types.js';
 import { createWorktree, isInsideWorktreeHome, removeWorktree, WorktreeError } from '../git/worktrees.js';
 import type { TeamLimitGuard } from './teamLimits.js';
+import { RetryCapError, type RetryCap } from './retryCap.js';
 import { quotaHint } from './leadEvents.js';
 import { messageFrom } from './messageFrom.js';
 import type { AgentManager } from '../agents/agentManager.js';
@@ -19,7 +20,7 @@ import { AGENT_SIZE, NOTE_SIZE, placeNear, TERMINAL_SIZE } from './layout.js';
 import { canControl, type Caller } from './permissions.js';
 import { WaitRegistry, type WaitOutcome } from './waits.js';
 
-export type OrchestratorErrorCode = 'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'BUSY' | 'QUOTA_HOLD';
+export type OrchestratorErrorCode = 'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'BUSY' | 'QUOTA_HOLD' | 'RETRY_CAP';
 
 export class OrchestratorError extends Error {
   constructor(
@@ -39,6 +40,8 @@ export interface OrchestratorDeps {
   log: Logger;
   /** Team quota holds (B3): a held team's new turns are queued, not sent. */
   guard?: Pick<TeamLimitGuard, 'isHeld' | 'enqueue'>;
+  /** Correction cap per worker (0.8). */
+  retries?: Pick<RetryCap, 'reset' | 'beforeSend' | 'assertClosable' | 'state'>;
 }
 
 const TERMINAL_COLS = 120;
@@ -56,6 +59,16 @@ const worktreeInfo = (p: Pane) => (p.kind === 'agent' && p.config.worktree ? { w
 
 function fail(code: OrchestratorErrorCode, message: string): never {
   throw new OrchestratorError(code, message);
+}
+
+/** Runs a retry-cap check and turns its refusal into a `RETRY_CAP` tool error. */
+function capped<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (e) {
+    if (e instanceof RetryCapError) fail('RETRY_CAP', e.message);
+    throw e;
+  }
 }
 
 /** Implements the `quadro` MCP tools. Inputs are validated again here; the MCP process is not trusted. */
@@ -376,6 +389,7 @@ export class Orchestrator {
       if (worktree) await removeWorktree(worktree, { force: false }).catch(() => undefined);
       fail('BAD_REQUEST', `could not start ${agent}: ${e instanceof Error ? e.message : String(e)}`);
     }
+    this.d.retries?.reset(pane.id);
     this.d.router.broadcast('pane.created', this.d.store.panes.get(pane.id) ?? pane);
     this.d.waits.markSent(pane.id);
     try {
@@ -386,13 +400,15 @@ ${isolatedBriefing(worktree)}` : a.prompt, undefined, messageFrom(m, 'lead'));
       this.d.waits.markClosed(pane.id);
       fail('BAD_REQUEST', `worker ${pane.number} started but the prompt was not delivered: ${e instanceof Error ? e.message : String(e)}`);
     }
-    return { workerId: pane.id, number: pane.number, ...(worktree && { worktree: worktree.path, branch: worktree.branch, base: worktree.base }) };
+    return { workerId: pane.id, number: pane.number, ...(this.d.retries && { retryCap: this.d.retries.state(pane.id).retry.cap }), ...(worktree && { worktree: worktree.path, branch: worktree.branch, base: worktree.base }) };
   }
 
   private async sendToWorker(caller: Caller, a: ToolArgs<'send_to_worker'>) {
     const w = this.owned(caller, a.workerId, 'agent');
+    const commit = this.d.retries ? capped(() => this.d.retries!.beforeSend(w)) : () => undefined;
     if (this.d.guard?.isHeld(w.id)) {
       const position = this.d.guard.enqueue(w, a.message, messageFrom(this.master(caller), 'lead'));
+      commit();
       return { workerId: w.id, held: true, position, reason: 'team is paused by its quota limit; the message is delivered when the window resets or the user releases the team' };
     }
     if (!this.d.agents.isRunning(w.id)) {
@@ -412,6 +428,7 @@ ${isolatedBriefing(worktree)}` : a.prompt, undefined, messageFrom(m, 'lead'));
       this.d.waits.consume(w.id);
       fail('BAD_REQUEST', e instanceof Error ? e.message : String(e));
     }
+    commit();
     return { workerId: w.id, sent: true };
   }
 
@@ -456,6 +473,7 @@ ${isolatedBriefing(worktree)}` : a.prompt, undefined, messageFrom(m, 'lead'));
 
   private async closeWorker(caller: Caller, a: ToolArgs<'close_worker'>) {
     const w = this.owned(caller, a.workerId, 'agent');
+    if (this.d.retries) capped(() => this.d.retries!.assertClosable(w));
     const r = await deletePane(this.ops(), w.id, { worktreePolicy: 'keep-if-dirty' });
     const wt = r?.worktree;
     if (wt && 'kept' in wt) return { workerId: w.id, closed: true, kept: wt.path, branch: wt.branch, reason: 'uncommitted changes' };

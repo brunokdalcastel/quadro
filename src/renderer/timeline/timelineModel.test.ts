@@ -27,6 +27,9 @@ describe('eventLabel', () => {
     expect(eventLabel(ev({ kind: 'error', data: { text: 'boom' } }))).toBe('erro: boom');
     expect(eventLabel(ev({ kind: 'quota' }))).toBe('limite de uso atingido');
     expect(eventLabel(ev({ kind: 'team.held', data: { label: '80% da cota' } }))).toBe('time retido (80% da cota)');
+    expect(eventLabel(ev({ kind: 'retry.capped', data: { cap: 3 } }))).toBe('chegou ao teto de 3 correções');
+    expect(eventLabel(ev({ kind: 'retry.capped', data: {} }))).toBe('chegou ao teto de correções');
+    expect(eventLabel(ev({ kind: 'retry.released', data: {} }))).toBe('correções liberadas');
     expect(eventLabel(ev({ kind: 'team.released' }))).toBe('time liberado');
   });
 

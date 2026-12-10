@@ -12,6 +12,7 @@ import { useTranscript } from './useTranscript.js';
 import { useSlashCommands } from './useSlashCommands.js';
 import { ChangesView, useChangesSummary } from './ChangesView.js';
 import { HeldBanner, useTeam } from './TeamLimitControl.js';
+import { useWorkerGuard, WorkerGuardBanner } from './WorkerGuardBanner.js';
 import { FindBar, usePaneFind } from '../../search/FindBar.js';
 import { useRevealRequest } from '../../search/useReveal.js';
 
@@ -43,6 +44,7 @@ function AgentPaneView({ pane, frame, onCleared }: { pane: AgentData; frame: Fra
   const ctx: ItemContext = { pending: t.pending, paneName, decide: t.decide, onPane: (id) => focusPane(pane.projectId, id) };
   const changes = useChangesSummary(pane.id);
   const team = useTeam(pane.id);
+  const guard = useWorkerGuard(pane.id, pane.config.role === 'worker');
   const [tab, setTab] = useState<'chat' | 'changes'>('chat');
   const find = usePaneFind(pane.id, t.items, t.scroller);
   const showChanges = tab === 'changes' && changes.mode !== 'none' && !find.open;
@@ -64,6 +66,7 @@ function AgentPaneView({ pane, frame, onCleared }: { pane: AgentData; frame: Fra
         onRestart={t.restart}
         onCleared={onCleared}
       />
+      <WorkerGuardBanner paneId={pane.id} guard={guard.guard} onChange={guard.reload} />
       {changes.mode !== 'none' && (
         <div className="ag-tabs" role="tablist">
           <button role="tab" aria-selected={!showChanges} className={showChanges ? undefined : 'sel'} onClick={() => setTab('chat')}>

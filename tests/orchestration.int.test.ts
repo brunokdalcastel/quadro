@@ -19,6 +19,8 @@ import { LeadEvents } from '../src/daemon/orchestration/leadEvents.js';
 import { readLeadQueue } from '../src/daemon/orchestration/leadQueue.js';
 import { readPendingConfig, setPendingConfig } from '../src/daemon/orchestration/pendingConfig.js';
 import { Orchestrator } from '../src/daemon/orchestration/orchestrator.js';
+import { RetryCap } from '../src/daemon/orchestration/retryCap.js';
+import { resolveRules } from '../src/shared/rules.js';
 import { WaitRegistry } from '../src/daemon/orchestration/waits.js';
 import { deletePane } from '../src/daemon/panes/deletePane.js';
 import { PtyManager } from '../src/daemon/pty/ptyManager.js';
@@ -67,7 +69,8 @@ const pty = new PtyManager(
   nullLogger,
 );
 const waits = new WaitRegistry((id) => ['starting', 'working', 'awaiting_approval'].includes(agents.state(id).status));
-const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log: nullLogger });
+const retries = new RetryCap({ store, router, log: nullLogger, rulesFor: () => resolveRules() });
+const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log: nullLogger, retries });
 const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log: nullLogger, models: async () => [] });
 const http = createHttpServer({
   token: 'ui-token',
@@ -232,6 +235,42 @@ describe('master orchestration over the real MCP server', () => {
     expect(after.data.timedOut).toBeUndefined();
     expect(after.data.status).toBe('idle');
   }, 60_000);
+
+  it('refuses the 4th correction (RETRY_CAP), refuses close_worker, and a release lets it go on', async () => {
+    const m = await mcpFor(newMaster());
+    const sp = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'first' });
+    expect(sp.data.retryCap).toBe(3);
+    const id = sp.data.workerId as string;
+    await callTool(m, 'wait_for_worker', { workerId: id, timeoutMs: 20_000 });
+    const notifiesBefore = topics.filter((t) => t.topic === 'notify' && t.data['paneId'] === id).length;
+
+    for (let i = 1; i <= 3; i++) {
+      const r = await callTool(m, 'send_to_worker', { workerId: id, message: `fix ${i}` });
+      expect(r.isError, r.raw).toBe(false);
+      await callTool(m, 'wait_for_worker', { workerId: id, timeoutMs: 20_000 });
+    }
+    const fourth = await callTool(m, 'send_to_worker', { workerId: id, message: 'fix 4' });
+    expect(fourth.isError).toBe(true);
+    expect(fourth.raw).toMatch(/cap|RETRY_CAP/);
+    const again = await callTool(m, 'send_to_worker', { workerId: id, message: 'fix 4 again' });
+    expect(again.isError).toBe(true);
+
+    const close = await callTool(m, 'close_worker', { workerId: id });
+    expect(close.isError).toBe(true);
+    expect(store.panes.get(id)).toBeDefined();
+
+    // the user is told once, with a button
+    const notifies = topics.filter((t) => t.topic === 'notify' && t.data['paneId'] === id);
+    expect(notifies.length - notifiesBefore).toBe(1);
+    expect(notifies.at(-1)?.data['action']).toMatchObject({ method: 'worker.releaseRetry', paneId: id });
+
+    expect(retries.state(id).retry).toEqual({ count: 3, cap: 3, capped: true });
+    retries.release(id);
+    const fifth = await callTool(m, 'send_to_worker', { workerId: id, message: 'fix 5' });
+    expect(fifth.isError, fifth.raw).toBe(false);
+    await callTool(m, 'wait_for_worker', { workerId: id, timeoutMs: 20_000 });
+    expect((await callTool(m, 'close_worker', { workerId: id })).isError).toBe(false);
+  }, 90_000);
 
   it('a worker token cannot call orchestration tools (403)', async () => {
     const wPane = store.panes.create({

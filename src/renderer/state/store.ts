@@ -10,6 +10,9 @@ import { daemon, type ConnectionState } from '../daemon/client.js';
 import { clearUnread, nextUnread } from '../sidebar/explorerModel.js';
 
 /** A transcript item to bring into view (global search): by `seq`, or else the newest row with all `terms`. */
+/** A button a notice carries (the daemon's `notify` action). */
+export type NoticeAction = { label: string; method: 'worker.releaseRetry'; paneId: string };
+
 export interface RevealRequest {
   paneId: string;
   seq?: number;
@@ -32,7 +35,7 @@ interface State {
   /** Exit code of terminals that ended; absent = running or not started. */
   termExit: Record<string, number>;
   /** In-app messages from the master's `notify_user`. */
-  notices: { id: number; text: string }[];
+  notices: { id: number; text: string; action?: NoticeAction }[];
   /** An isolated agent with uncommitted changes the user is closing: asks what to do with its worktree. */
   worktreeClose: { paneId: string; path: string; branch: string } | null;
   /** Last time a master used a tool on a pane it owns, keyed `from>to` (drives the animated links). */
@@ -90,7 +93,7 @@ interface State {
   /** Closes a pane; an isolated agent with uncommitted changes asks first (see `worktreeClose`). */
   deletePane(id: string, worktree?: 'force' | 'keep'): Promise<void>;
   setWorktreeClose(v: { paneId: string; path: string; branch: string } | null): void;
-  pushNotice(text: string): void;
+  pushNotice(text: string, action?: NoticeAction): void;
   createGroup(projectId: string, paneIds: string[]): Promise<void>;
   moveGroup(id: string, dx: number, dy: number): void;
   renameGroup(id: string, title: string): void;
@@ -283,7 +286,7 @@ export const useStore = create<State>((set, get) => {
       daemon.on('link.activity', ({ from, to, action }) =>
         set((s) => ({ linkActivity: { ...s.linkActivity, [`${from}>${to}`]: { at: Date.now(), action } } })),
       );
-      daemon.on('notify', ({ message }) => get().pushNotice(message));
+      daemon.on('notify', ({ message, action }) => get().pushNotice(message, action));
       daemon.on('team.templates', (templates) => set({ templates }));
       daemon.on('pane.focus', ({ projectId, paneIds }) => get().showPanes(projectId, paneIds));
       daemon.onUi((m) => {
@@ -438,10 +441,11 @@ export const useStore = create<State>((set, get) => {
       set({ worktreeClose: v });
     },
 
-    pushNotice(text) {
+    pushNotice(text, action) {
       const id = ++noticeSeq;
-      set((s) => ({ notices: [...s.notices.slice(-3), { id, text }] }));
-      setTimeout(() => get().dismissNotice(id), 15_000);
+      set((s) => ({ notices: [...s.notices.slice(-3), { id, text, ...(action && { action }) }] }));
+      // A notice with a button waits for the user longer.
+      setTimeout(() => get().dismissNotice(id), action ? 60_000 : 15_000);
     },
 
     async createGroup(projectId, paneIds) {

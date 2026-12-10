@@ -279,6 +279,8 @@ export const ProjectEventKindSchema = z.enum([
   'quota',
   'team.held',
   'team.released',
+  'retry.capped',
+  'retry.released',
 ]);
 export type ProjectEventKind = z.infer<typeof ProjectEventKindSchema>;
 

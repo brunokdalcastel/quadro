@@ -12,7 +12,7 @@ const RATE_LIMIT = 60;
 const RATE_WINDOW_MS = 60_000;
 const KEEPALIVE_MS = 20_000;
 
-const STATUS_BY_CODE = { BAD_REQUEST: 400, NOT_FOUND: 404, FORBIDDEN: 403, BUSY: 409, QUOTA_HOLD: 409 } as const;
+const STATUS_BY_CODE = { BAD_REQUEST: 400, NOT_FOUND: 404, FORBIDDEN: 403, BUSY: 409, QUOTA_HOLD: 409, RETRY_CAP: 409 } as const;
 
 /** Sliding window: at most `limit` calls per `windowMs` for each key. */
 export class RateLimiter {

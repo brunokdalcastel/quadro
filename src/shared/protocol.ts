@@ -126,6 +126,14 @@ export const TeamInfoSchema = z.object({
   queued: z.array(z.object({ text: z.string(), from: MessageFromSchema.optional(), ts: z.number() })),
 });
 export type TeamInfo = z.infer<typeof TeamInfoSchema>;
+
+/** Guard state of a worker: its correction rounds against the team's cap (more fields come with later phases). */
+export const WorkerGuardSchema = z.object({
+  retry: z.object({ count: z.number().int(), cap: z.number().int(), capped: z.boolean() }),
+  releasedRules: z.array(z.string()),
+  workerRole: z.string().optional(),
+});
+export type WorkerGuard = z.infer<typeof WorkerGuardSchema>;
 export type ClosedSession = z.infer<typeof ClosedSessionSchema>;
 export type Suggestion = z.infer<typeof SuggestionSchema>;
 const Id = z.object({ id: z.string() });
@@ -185,6 +193,10 @@ export const Methods = {
   'team.setLimit': { params: z.object({ paneId: z.string(), limit: TeamLimitSchema.nullable() }), result: TeamInfoSchema },
   /** "Liberar": the team runs again until its quota window resets; held messages go out. */
   'team.release': { params: z.object({ paneId: z.string() }), result: TeamInfoSchema },
+  /** Correction rounds of a worker against the cap. */
+  'worker.guard': { params: z.object({ paneId: z.string() }), result: WorkerGuardSchema },
+  /** "Liberar mais N": zeroes the worker's correction count and lifts the cap block. */
+  'worker.releaseRetry': { params: z.object({ paneId: z.string() }), result: WorkerGuardSchema },
   /** Full-text search over the project's transcripts, archived coordinator conversations and notes, newest first. */
   'search.query': {
     params: z.object({ projectId: z.string(), q: z.string().max(500), limit: z.number().int().min(1).max(200).optional() }),
@@ -367,13 +379,21 @@ export const Topics = {
   /** A master used one of its tools on a pane it owns (drives the animated link on the canvas). */
   'link.activity': z.object({ projectId: z.string(), from: z.string(), to: z.string(), action: z.string() }),
   /** A message for the user (master `notify_user`, or the daemon itself). The UI shows a toast. */
-  notify: z.object({ projectId: z.string(), paneId: z.string().optional(), message: z.string() }),
+  notify: z.object({
+    projectId: z.string(),
+    paneId: z.string().optional(),
+    message: z.string(),
+    /** A button the in-app notice shows (the Windows toast ignores it). */
+    action: z.object({ label: z.string(), method: z.literal('worker.releaseRetry'), paneId: z.string() }).optional(),
+  }),
   /** The coordinator asked to show panes: activate the project, select and frame them. */
   'pane.focus': z.object({ projectId: z.string(), paneIds: z.array(z.string()) }),
   /** The coordinator's next-step suggestions changed (empty list = none). */
   'coordinator.suggestions': z.object({ projectId: z.string(), suggestions: z.array(SuggestionSchema) }),
   /** A team's quota hold, limit or held messages changed (B3): its panes reload `team.get`. */
   'team.hold': z.object({ projectId: z.string(), teamId: z.string(), held: z.boolean() }),
+  /** A worker's guard state (correction cap, later released rules) changed: its pane reloads `worker.guard`. */
+  'worker.guard': z.object({ projectId: z.string(), paneId: z.string() }),
   /** The saved team templates changed (explorer and palette reload them). */
   'team.templates': z.array(TeamTemplateSchema),
   /** An agent's turn ended: its "Mudanças" tab reloads if open. */

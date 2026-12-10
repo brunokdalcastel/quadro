@@ -486,6 +486,10 @@ button.danger:hover:not(:disabled) { border-color: var(--err); color: var(--err)
 .held-band button { font-size: 12px; padding: 2px 10px; }
 .held-msg { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--fg-2); }
 .held-badge { flex: none; font-size: 10px; padding: 0 5px; border-radius: 4px; color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent); }
+.notice button { display: block; margin-top: 8px; font-size: 12px; padding: 2px 10px; }
+.guard-band { display: flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: 12px; color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.guard-band span { flex: 1; }
+.guard-band button { font-size: 12px; padding: 2px 10px; }
 .held-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- Command palette and project search (0.7 Fase 7) ---- */

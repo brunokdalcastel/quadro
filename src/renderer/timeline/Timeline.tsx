@@ -33,6 +33,8 @@ const ICON: Record<ProjectEventKind, IconName> = {
   quota: 'stop',
   'team.held': 'stop',
   'team.released': 'play',
+  'retry.capped': 'stop',
+  'retry.released': 'play',
 };
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
