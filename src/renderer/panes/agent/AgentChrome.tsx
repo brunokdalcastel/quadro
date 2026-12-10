@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { AgentId, AgentStatus, Pane } from '../../../shared/types.js';
+import { effectiveContext, type AgentId, type AgentStatus, type Pane } from '../../../shared/types.js';
 import { AGENT_NAME, AgentIcon } from '../../components/AgentIcon.js';
 import { Icon } from '../../components/Icon.js';
 import type { FrameControls } from '../../canvas/PaneFrame.js';
@@ -11,6 +11,7 @@ import type { TeamInfo } from '../../../shared/protocol.js';
 import { TeamLimitControl } from './TeamLimitControl.js';
 import { TeamRulesControl } from './TeamRulesControl.js';
 import { workerRoleLabel } from '../../sidebar/explorerModel.js';
+import { ContextSelect } from './ContextSelect.js';
 
 type AgentData = Extract<Pane, { kind: 'agent' }>;
 
@@ -92,6 +93,11 @@ export function AgentHeader({ pane, status, dot, frame, busy, canRestart, onInte
       {pane.config.worktree && (
         <span className="ag-chip ag-chip-wt" data-testid="worktree-chip" title={`Worktree git: ${pane.config.worktree.path}`}>
           worktree · {pane.config.worktree.branch}
+        </span>
+      )}
+      {effectiveContext(pane.config) === 'lean' && (
+        <span className="ag-chip ag-chip-lean" data-testid="lean-chip" title="Sem skills e sem os MCPs do usuário">
+          enxuto
         </span>
       )}
       <span className={`ag-chip ag-chip-status ${dot}`}>{STATUS_LABEL[status]}</span>
@@ -260,6 +266,8 @@ export function AgentFooter({ pane, busy, team }: { pane: AgentData; busy: boole
         ))}
         {MODE_LABEL[permissionMode] === undefined && <option value={permissionMode}>{permissionMode}</option>}
       </select>
+      <span className="ag-foot-sep" />
+      <ContextSelect pane={pane} busy={busy} />
       {team && pane.config.role === 'master' && (
         <>
           <span className="ag-foot-sep" />

@@ -62,13 +62,13 @@ export function templateFromTeam(store: Store, leadPaneId: string, name: string,
   if (!lead || lead.kind !== 'agent') throw new TeamTemplateError('NOT_FOUND', 'líder de time não encontrado');
   if (lead.config.role !== 'master') throw new TeamTemplateError('BAD_REQUEST', 'o painel não é um líder de time');
   const briefing = leadBriefing(store, lead.id);
-  const { agent, model, permissionMode } = lead.config;
+  const { agent, model, permissionMode, context } = lead.config;
   const rules = TeamRulesSchema.safeParse(store.settings.get<unknown>(teamRulesKey(lead.id)));
   return {
     name,
     createdAt: now,
     ...(rules.success && Object.keys(rules.data).length > 0 && { rules: rules.data }),
-    lead: { agent, permissionMode, title: lead.title, ...(model !== undefined && { model }), ...(briefing !== undefined && { briefing }) },
+    lead: { agent, permissionMode, title: lead.title, ...(model !== undefined && { model }), ...(briefing !== undefined && { briefing }), ...(context !== undefined && { context }) },
     workers: teamWorkers(store, lead).map((w) => ({
       agent: w.config.agent,
       permissionMode: w.config.permissionMode,
@@ -76,6 +76,7 @@ export function templateFromTeam(store: Store, leadPaneId: string, name: string,
       ...(w.config.model !== undefined && { model: w.config.model }),
       ...(w.config.briefing !== undefined && { briefing: w.config.briefing }),
       ...(w.config.workerRole !== undefined && { workerRole: w.config.workerRole }),
+      ...(w.config.context !== undefined && { context: w.config.context }),
     })),
   };
 }
@@ -140,6 +141,7 @@ export async function createFromTemplate(
     agent: t.lead.agent,
     model: leadModel,
     permissionMode: t.lead.permissionMode,
+    context: t.lead.context,
   });
   if (t.rules) deps.setTeamRules?.(lead.id, t.rules);
   const own = await spawnWorkers(deps, lead, workers);

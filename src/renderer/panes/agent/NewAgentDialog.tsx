@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { AgentId } from '../../../shared/types.js';
+import { effectiveContext, type AgentId, type ContextProfile } from '../../../shared/types.js';
+import { contextTitle } from './contextLabels.js';
 import { daemon } from '../../daemon/client.js';
 import { useStore } from '../../state/store.js';
 
@@ -32,6 +33,7 @@ export function NewAgentDialog({ projectId, at, team = false, onClose }: Props) 
   const [model, setModel] = useState('');
   const [role, setRole] = useState<'master' | 'solo'>(team ? 'master' : 'solo');
   const [mode, setMode] = useState<'auto' | 'ask' | 'acceptEdits' | 'bypass'>('auto');
+  const [context, setContext] = useState<ContextProfile | 'default'>('default');
   const [resume, setResume] = useState('');
   const [models, setModels] = useState<string[]>([]);
   const [sessions, setSessions] = useState<Closed[]>([]);
@@ -71,6 +73,7 @@ export function NewAgentDialog({ projectId, at, team = false, onClose }: Props) 
         agent,
         role,
         permissionMode: mode,
+        ...(context !== 'default' && { context }),
         ...(m !== '' && { model: m }),
         ...(picked && { sessionId: picked.sessionId }),
       },
@@ -128,6 +131,14 @@ export function NewAgentDialog({ projectId, at, team = false, onClose }: Props) 
           </select>
         </label>
         {mode === 'bypass' && <small className="warn">O agente poderá executar comandos e editar arquivos sem aprovação.</small>}
+        <label className="field" title={contextTitle(agent, false)}>
+          Contexto
+          <select data-testid="new-agent-context" value={context} onChange={(e) => setContext(e.target.value as typeof context)}>
+            <option value="default">Padrão ({effectiveContext({ role }) === 'lean' ? 'enxuto' : 'completo'})</option>
+            <option value="full">Completo (skills e MCPs do usuário)</option>
+            <option value="lean">Enxuto (sem skills e sem MCPs do usuário)</option>
+          </select>
+        </label>
         <label className="field">
           Retomar sessão
           <select value={resume} onChange={(e) => setResume(e.target.value)}>

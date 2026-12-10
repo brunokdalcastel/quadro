@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { READ_CAP_BYTES } from '../../shared/limits.js';
 import type { ImageAttachment } from '../../shared/images.js';
-import { effectiveContext, isReadOnlyRole, type AgentEvent, type AgentId, type AgentStatus, type Decision, type MessageFrom, type Pane, type Worktree } from '../../shared/types.js';
+import { effectiveContext, isReadOnlyRole, type AgentEvent, type ContextProfile, type AgentId, type AgentStatus, type Decision, type MessageFrom, type Pane, type Worktree } from '../../shared/types.js';
 import type { PaneTokens } from '../control/paneTokens.js';
 import { ClaudeHarness } from '../harnesses/claude/claudeHarness.js';
 import { AgyHarness } from '../harnesses/agy/agyHarness.js';
@@ -57,6 +57,7 @@ export type PermissionResult =
   | { behavior: 'deny'; message: string };
 
 const DETAIL_CAP = 4096;
+const BUSY_STATUSES = new Set<AgentStatus>(['starting', 'working', 'awaiting_approval']);
 const TAKEOVER_NOTE =
   'NOTE: you just took over as the lead of a team that already exists. You do not remember the earlier conversation. Before planning anything, call list_workers and list_panes to see the current team and what each member is doing.';
 
@@ -284,6 +285,23 @@ export class AgentManager {
     return updated;
   }
 
+  /**
+   * Changes the context profile of an agent pane (lean = without the user's skills and MCP servers). Refused
+   * with BUSY while the agent works; a running agent restarts and resumes its session with the new profile.
+   */
+  async setContext(paneId: string, context: ContextProfile): Promise<Pane> {
+    const pane = this.agentPane(paneId);
+    const rec = this.running.get(paneId);
+    if (rec && BUSY_STATUSES.has(rec.status)) throw new AgentError('BUSY', 'agent is working; change the context when it is idle');
+    const wasRunning = rec !== undefined;
+    if (wasRunning) await this.stop(paneId);
+    const updated = this.deps.store.panes.update(paneId, { config: { ...pane.config, context } });
+    if (!updated) throw new AgentError('NOT_FOUND', 'agent pane not found');
+    this.deps.router.broadcast('pane.updated', updated);
+    if (wasRunning) await this.start(paneId);
+    return updated;
+  }
+
   /** `from`: the agent that sent it (coordinator or lead); omitted for the user's own messages. */
   async send(paneId: string, text: string, images?: ImageAttachment[], from?: MessageFrom): Promise<void> {
     const rec = this.runningOrThrow(paneId);
@@ -465,7 +483,7 @@ export class AgentManager {
 
 export class AgentError extends Error {
   constructor(
-    readonly code: 'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN',
+    readonly code: 'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'BUSY',
     message: string,
   ) {
     super(message);

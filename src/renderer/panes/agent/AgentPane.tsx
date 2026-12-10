@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { STATUS_LABEL, statusDot } from './status.js';
-import type { Pane } from '../../../shared/types.js';
+import { effectiveContext, type Pane } from '../../../shared/types.js';
+import { emptySlashMenuText } from './contextLabels.js';
 import { useStore } from '../../state/store.js';
 import { daemon } from '../../daemon/client.js';
 import { ToolGroup } from './items/ToolCall.js';
@@ -73,6 +74,7 @@ function AgentPaneView({ pane, frame, onCleared }: { pane: AgentData; frame: Fra
   const find = usePaneFind(pane.id, t.items, t.scroller);
   const showChanges = tab === 'changes' && changes.mode !== 'none' && !find.open;
   const composer = useRef<ComposerHandle>(null);
+  const leanNote = emptySlashMenuText(pane.config.agent, effectiveContext(pane.config));
   const commands = useSlashCommands(pane.id, pane.config.agent);
   useRevealRequest(pane.id, t, () => setTab('chat'));
   usePromptRequest(pane.id, composer);
@@ -126,7 +128,8 @@ function AgentPaneView({ pane, frame, onCleared }: { pane: AgentData; frame: Fra
         placeholder="continuar · Enter envia · Shift+Enter quebra linha"
         disabledPlaceholder={STATUS_LABEL[t.status]}
         onSend={t.send}
-        commands={commands}
+        commands={leanNote ? [] : commands}
+        emptyMenuText={leanNote}
       />
       <AgentFooter pane={pane} busy={t.busy} team={team} />
     </div>

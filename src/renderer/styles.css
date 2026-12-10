@@ -302,6 +302,7 @@ button.danger:hover:not(:disabled) { border-color: var(--err); color: var(--err)
 .ag-chip { flex: none; padding: 1px 7px; border-radius: 5px; font-size: 10px; line-height: 16px; background: var(--inset); color: var(--fg-2); white-space: nowrap; }
 .ag-chip-role { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .ag-chip-wt { background: var(--bg-3); color: var(--fg-2); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-chip-lean { background: var(--bg-3); color: var(--fg-3); }
 .ag-chip-status.busy { color: var(--busy); background: color-mix(in srgb, var(--busy) 14%, transparent); }
 .ag-chip-status.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
 .ag-chip-status.off { color: var(--fg-3); }
@@ -328,6 +329,7 @@ button.danger:hover:not(:disabled) { border-color: var(--err); color: var(--err)
 .ag-input.dragging { outline: 2px dashed var(--accent); outline-offset: -3px; background: var(--inset); }
 .ag-input-actions { display: flex; align-items: center; gap: 2px; }
 .ag-input { position: relative; }
+.ag-slash-menu.ag-slash-note { padding: 8px 10px; color: var(--fg-2); font-size: 12px; }
 .ag-slash-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 50; max-height: 260px; overflow-y: auto; padding: 4px; background: var(--bg-3); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
 .ag-slash-menu > div { display: flex; align-items: baseline; gap: 8px; padding: 4px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; }
 .ag-slash-menu > div.sel { background: var(--hover); }

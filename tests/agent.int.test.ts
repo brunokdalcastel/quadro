@@ -13,7 +13,7 @@ import { createHttpServer, listenLoopback } from '../src/daemon/server/http.js';
 import { RpcRouter } from '../src/daemon/server/rpc.js';
 import { openDb } from '../src/daemon/store/db.js';
 import { createStore } from '../src/daemon/store/index.js';
-import type { AgentEvent } from '../src/shared/types.js';
+import type { AgentEvent, Pane } from '../src/shared/types.js';
 
 const root = resolve(import.meta.dirname, '..');
 const fake = join(root, 'tests', 'fakes', 'fake-claude.mjs');
@@ -168,6 +168,40 @@ describe('claude harness with fake-claude', () => {
     await waitFor(() => agents.state(paneId).status === 'idle');
     await agents.stop(paneId);
   });
+
+  it('setContext: refuses BUSY while working, then restarts lean with --resume and back to full', async () => {
+    mode = 'slow';
+    const paneId = newAgentPane();
+    await agents.start(paneId);
+    expect(lastArgs).not.toContain('--strict-mcp-config'); // a solo pane starts full
+    await agents.send(paneId, 'count');
+    await waitFor(() => agents.state(paneId).status === 'working', 20_000, 'working');
+    await expect(agents.setContext(paneId, 'lean')).rejects.toMatchObject({ code: 'BUSY' });
+    await agents.interrupt(paneId);
+    await waitFor(() => turnEnds(paneId)[0], 20_000, 'turn.end');
+    await waitFor(() => agents.state(paneId).status === 'idle');
+    const sid = (store.panes.get(paneId) as Extract<Pane, { kind: 'agent' }>).config.sessionId;
+
+    mode = 'simple';
+    const updated = await agents.setContext(paneId, 'lean');
+    expect(updated.kind === 'agent' && updated.config.context).toBe('lean');
+    expect(agents.isRunning(paneId)).toBe(true);
+    expect(lastArgs).toContain('--strict-mcp-config');
+    expect(lastArgs).toContain('--disable-slash-commands');
+    expect(lastArgs.join(' ')).toContain(`--resume ${sid}`);
+
+    await agents.setContext(paneId, 'full');
+    expect(lastArgs).not.toContain('--strict-mcp-config');
+    await agents.stop(paneId);
+    await waitFor(() => !agents.isRunning(paneId), 5000);
+
+    // a stopped pane only records the profile
+    const before = lastArgs;
+    const p = await agents.setContext(paneId, 'lean');
+    expect(p.kind === 'agent' && p.config.context).toBe('lean');
+    expect(agents.isRunning(paneId)).toBe(false);
+    expect(lastArgs).toBe(before);
+  }, 60_000);
 
   it('rejects send when the agent is not running', async () => {
     const paneId = newAgentPane();

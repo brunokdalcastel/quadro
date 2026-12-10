@@ -1,6 +1,6 @@
 // End-to-end test of the packaged app (dist/win-unpacked) driven over CDP, with fake agent CLIs.
 // Scenarios: window + canvas, terminal echo, fake Claude reply, permission approval, "Mudanças" tab (edit + revert), palette/search, timeline,
-// window restart with the daemon kept alive, and daemon.shutdown leaving nothing behind. Only processes this script started are killed.
+// window restart with the daemon kept alive, slash menu, lean context switch, and daemon.shutdown leaving nothing behind. Only processes this script started are killed.
 // Usage: npm run test:e2e   (needs `npm run package` first; QUADRO_EXE overrides the app path)
 import { execFileSync, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -410,7 +410,33 @@ try {
     await cdp.evaluate(clear);
   });
 
-  await scenario('12. daemon.shutdown e nenhum processo do e2e fica vivo', async () => {
+  await scenario('12. contexto enxuto: o seletor do rodapé reinicia o agente, o chip aparece e o CLI recebe os argumentos', async () => {
+    const input = '.pane-agent [data-testid="composer-input"]';
+    const select = '.pane-agent [data-testid="context-select"]';
+    const choose = (v) => `(() => { const s = document.querySelector('${select}'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, '${v}'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`;
+    const ask = async (expect) => {
+      await cdp.waitFor(`!!document.querySelector('${input}:not([disabled])') && !document.querySelector('${select}').disabled`, 20_000, 'agent idle');
+      await cdp.type(input, 'qual contexto? [fake:args]');
+      await cdp.click('.pane-agent [data-testid="composer-send"]');
+      await cdp.waitFor(`(${transcriptText}.match(/Contexto do fake: \\w+/g) ?? []).at(-1) === 'Contexto do fake: ${expect}'`, 20_000, `fake reports ${expect}`);
+    };
+    if (await cdp.evaluate(`document.querySelector('${select}').value !== 'full' || !!document.querySelector('.pane-agent [data-testid="lean-chip"]')`)) throw new Error('a solo pane should start full, without the chip');
+    await ask('completo');
+    await cdp.evaluate(choose('lean'));
+    await cdp.waitFor(`!!document.querySelector('.pane-agent [data-testid="lean-chip"]')`, 15_000, 'lean chip');
+    await ask('enxuto');
+    await cdp.evaluate(`(() => { const t = document.querySelector('${input}'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, ''); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await cdp.type(input, '/');
+    await cdp.waitFor(`document.querySelector('.pane-agent [data-testid="slash-note"]')?.textContent.includes('Painel enxuto') && !document.querySelector('.pane-agent [data-testid="slash-menu"]')`, 5_000, 'lean note instead of the commands');
+    await shot('lean-context');
+    await cdp.key('Escape');
+    await cdp.waitFor(`!document.querySelector('.pane-agent [data-testid="slash-note"]')`, 5_000, 'Esc closed the note');
+    await cdp.evaluate(`(() => { const t = document.querySelector('${input}'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, ''); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await cdp.evaluate(choose('full'));
+    await cdp.waitFor(`!document.querySelector('.pane-agent [data-testid="lean-chip"]')`, 15_000, 'chip gone');
+  });
+
+  await scenario('13. daemon.shutdown e nenhum processo do e2e fica vivo', async () => {
     // Daemon children now: the shell of the terminal and the fake agent, besides the app and the daemon.
     const before = ourProcesses([...ours]);
     for (const pid of before) ours.add(pid);

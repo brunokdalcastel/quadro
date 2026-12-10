@@ -31,7 +31,7 @@ import { createHttpServer, listenLoopback } from '../src/daemon/server/http.js';
 import { RpcRouter } from '../src/daemon/server/rpc.js';
 import { openDb } from '../src/daemon/store/db.js';
 import { createStore } from '../src/daemon/store/index.js';
-import type { Pane, Rect } from '../src/shared/types.js';
+import { effectiveContext, type Pane, type Rect } from '../src/shared/types.js';
 
 const root = resolve(import.meta.dirname, '..');
 const fakes = { claude: 'fake-claude.mjs', codex: 'fake-codex.mjs', agy: 'fake-agy.mjs' } as const;
@@ -182,6 +182,19 @@ describe('master orchestration over the real MCP server', () => {
     // a worker created before roles existed has no workerRole and still starts
     const pane = store.panes.get(plain.data.workerId) as Pane;
     expect(pane.kind === 'agent' && pane.config.workerRole).toBeFalsy();
+  }, 60_000);
+
+  it('workers start lean; fullContext: true makes a full worker', async () => {
+    const m = await mcpFor(newMaster());
+    const lean = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'work' });
+    const full = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'work', fullContext: true });
+    expect(lean.isError, lean.raw).toBe(false);
+    expect(full.isError, full.raw).toBe(false);
+    const cfg = (id: string) => (store.panes.get(id) as Extract<Pane, { kind: 'agent' }>).config;
+    expect(cfg(lean.data.workerId).context).toBeUndefined();
+    expect(effectiveContext(cfg(lean.data.workerId))).toBe('lean');
+    expect(cfg(full.data.workerId).context).toBe('full');
+    expect(cfg(full.data.workerId).role).toBe('worker');
   }, 60_000);
 
   it('spawns claude, codex and agy workers, waits for the first and reads the results', async () => {

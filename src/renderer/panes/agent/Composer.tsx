@@ -26,10 +26,12 @@ interface Props {
   onSend(text: string, images: OutgoingImage[]): Promise<void>;
   /** Slash commands the agent's CLI accepts: typing `/` at the start opens a menu with them. */
   commands?: readonly SlashCommand[];
+  /** Shown in the `/` menu instead of commands (a lean Claude pane has none). */
+  emptyMenuText?: string | undefined;
 }
 
 /** Message box: textarea, image attachments (clip, paste, drop), prompt picker and Send. */
-export const Composer = forwardRef<ComposerHandle, Props>(function Composer({ disabled, placeholder, disabledPlaceholder, onSend, commands = [] }, ref) {
+export const Composer = forwardRef<ComposerHandle, Props>(function Composer({ disabled, placeholder, disabledPlaceholder, onSend, commands = [], emptyMenuText }, ref) {
   const setError = useStore((s) => s.setError);
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -45,6 +47,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer({ di
   const query = disabled || dismissed ? null : slashQuery(text, caret);
   const matches = query === null ? [] : filterCommands(commands, query);
   const menuOpen = matches.length > 0;
+  const noteOpen = !menuOpen && query !== null && emptyMenuText !== undefined;
 
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
@@ -154,6 +157,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer({ di
           addFiles([...e.dataTransfer.files]);
         }}
       >
+        {noteOpen && (
+          <div className="ag-slash-menu ag-slash-note" data-testid="slash-note" onPointerDown={(e) => e.stopPropagation()}>
+            {emptyMenuText}
+          </div>
+        )}
         {menuOpen && (
           <div className="ag-slash-menu" role="listbox" data-testid="slash-menu" ref={menuRef} onPointerDown={(e) => e.stopPropagation()}>
             {matches.map((c, i) => (
@@ -227,6 +235,12 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer({ di
                 setDismissed(true);
                 return;
               }
+            }
+            if (noteOpen && e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              setDismissed(true);
+              return;
             }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();

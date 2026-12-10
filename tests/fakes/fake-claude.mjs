@@ -1,5 +1,5 @@
 // Fake `claude -p` for tests. Speaks stream-json on stdin/stdout like claude 2.1.x.
-// FAKE_MODE: simple (default) | tool | error | slow | edit  (a user message containing `[fake:<mode>]` overrides it for that turn)
+// FAKE_MODE: simple (default) | tool | error | slow | edit | args  (a user message containing `[fake:<mode>]` overrides it for that turn)
 //  - simple/error replay tests/fixtures/claude/{simple,error}.ndjson
 //  - tool    calls the real quadro MCP server's permission_prompt (from --mcp-config), then answers
 //  - slow    streams text until interrupted (control_request) or 30 s pass
@@ -184,6 +184,13 @@ async function turn(msg) {
     writeFileSync(join(process.cwd(), 'fake-new.txt'), 'new from the fake agent\n');
     textBlocks('Edited files.');
     result({ result: 'Edited files.' });
+  } else if (mode === 'args') {
+    // Reports the context profile the Quadro started it with (lean = without the user's MCPs and skills).
+    init();
+    const lean = argv.includes('--strict-mcp-config') && argv.includes('--disable-slash-commands');
+    const final = `Contexto do fake: ${lean ? 'enxuto' : 'completo'}`;
+    textBlocks(final);
+    result({ result: final });
   } else if (mode === 'slow') {
     init();
     out({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } });

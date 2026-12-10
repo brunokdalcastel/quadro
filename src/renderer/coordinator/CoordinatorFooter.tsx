@@ -6,6 +6,7 @@ import { MODE_LABEL } from '../panes/agent/AgentChrome.js';
 import { useStore } from '../state/store.js';
 import type { TeamInfo } from '../../shared/protocol.js';
 import { TeamLimitControl } from '../panes/agent/TeamLimitControl.js';
+import { ContextSelect } from '../panes/agent/ContextSelect.js';
 
 type AgentData = Extract<Pane, { kind: 'agent' }>;
 const IDS: AgentId[] = ['claude', 'codex', 'antigravity'];
@@ -96,6 +97,8 @@ export function CoordinatorFooter({ pane, busy, team }: { pane: AgentData; busy:
         ))}
         {MODE_LABEL[permissionMode] === undefined && <option value={permissionMode}>{permissionMode}</option>}
       </select>
+      <span className="ag-foot-sep" />
+      <ContextSelect pane={pane} busy={busy} />
       {team && (
         <>
           <span className="ag-foot-sep" />

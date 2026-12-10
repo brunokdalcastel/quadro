@@ -25,6 +25,10 @@ export const ToolSchemas = {
       .boolean()
       .optional()
       .describe('Creates a git worktree and branch for this worker; you merge its branch yourself with git. Needs the project to be a git repository.'),
+    fullContext: z
+      .boolean()
+      .optional()
+      .describe("Load the user's skills and MCP servers in this worker. Off by default: workers start lean."),
   }),
   send_to_worker: z.object({ workerId: PaneRef, message: z.string().min(1).max(64 * 1024) }),
   wait_for_worker: z.object({ workerId: PaneRef, timeoutMs: TimeoutMs }),

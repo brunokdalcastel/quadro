@@ -6,7 +6,7 @@ import { nullLogger } from '../log.js';
 import { RpcRouter } from '../server/rpc.js';
 import { openDb } from '../store/db.js';
 import { createStore, type Store } from '../store/index.js';
-import { teamNote } from './duplicateTeam.js';
+import { duplicateTeam, teamNote } from './duplicateTeam.js';
 import { createFromTemplate, deleteTemplate, listTemplates, renameTemplate, saveTemplate, TeamTemplateError, templateFromTeam } from './teamTemplates.js';
 
 type AgentPane = Extract<Pane, { kind: 'agent' }>;
@@ -85,6 +85,27 @@ describe('team templates', () => {
     // Saving the new team again keeps only the user's briefing.
     store.transcript.append(pane.id, [{ kind: 'user', text: toLead }]);
     expect(templateFromTeam(store, pane.id, 'x').lead.briefing).toBe('Organize as OS');
+  });
+
+  it('keeps the context profile of the lead and workers when saved and recreated, and when duplicated', async () => {
+    const { store, deps, a, b, lead } = setup();
+    store.panes.update(lead.id, { config: { ...lead.config, context: 'lean' } });
+    const rev = store.panes.listVisible(a.id).find((p) => p.title === 'Revisor') as AgentPane;
+    store.panes.update(rev.id, { config: { ...rev.config, context: 'full' } });
+
+    const t = saveTemplate(store, lead.id, 'ctx');
+    expect(t.lead.context).toBe('lean');
+    expect(t.workers.map((w) => w.context)).toEqual(['full', undefined]);
+
+    const { pane } = await createFromTemplate(deps, b.id, t.id);
+    expect(pane.config.context).toBe('lean');
+    const made = store.panes.listVisible(b.id).filter((p) => p.ownerPaneId === pane.id) as AgentPane[];
+    expect(made.map((w) => w.config.context)).toEqual(['full', undefined]);
+
+    const copy = await duplicateTeam(deps, lead.id);
+    expect(copy.config.context).toBe('lean');
+    const copied = store.panes.listVisible(a.id).filter((p) => p.ownerPaneId === copy.id) as AgentPane[];
+    expect(copied.map((w) => w.config.context)).toEqual(['full', undefined]);
   });
 
   it('carries the team rules (correction cap) into the template and onto the new team', async () => {

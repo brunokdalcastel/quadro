@@ -496,6 +496,7 @@ export function registerHandlers(ctx: HandlerContext): void {
     return allCliStatus(store);
   });
   router.register('agent.switch', ({ paneId, agent, model, permissionMode }) => agentCall(() => agents.switchAgent(paneId, agent, model, permissionMode)));
+  router.register('agent.setContext', ({ paneId, context }) => agentCall(() => agents.setContext(paneId, context)));
   router.register('team.duplicate', async ({ paneId }) => {
     try {
       return await duplicateTeam({ store, router, agents }, paneId);

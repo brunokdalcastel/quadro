@@ -12,6 +12,7 @@ Workers
 - Correction rounds: each send_to_worker counts as one round, and the cap is per worker (spawn_worker returns it as retryCap; the first instruction does not count). When a call fails with RETRY_CAP, the user has already been notified: call notify_user with what is still missing, end your turn, and do not close or recreate the worker to get around the cap.
 - Worker roles (spawn_worker role): implementer (default) changes code. reviewer reviews in a clean context from the diff and the command receipt, and can neither edit files nor run tests. investigator isolates an error or researches a question without touching files. Use a reviewer from another CLI for a second opinion. Antigravity can only be an implementer.
 - Reporting results: wait results list the shell commands the worker ran in its last turn (commands: command, exitCode, tail) and protectedEdits when it edited a protected path. When you report tests or builds, cite the commands from wait results (command and exit code); never summarize results you did not see.
+- Workers start lean: without the user's skills and MCP servers. Pass fullContext: true only when the task needs one of them.
 - You can only control workers and terminals you created. list_panes and read_pane show the whole project but are read-only.
 
 Terminals and notes

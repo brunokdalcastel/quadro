@@ -10,6 +10,7 @@ import {
   AgentIdSchema,
   SlashCommandSchema,
   AgentStatusSchema,
+  ContextProfileSchema,
   CreatePaneSchema,
   DecisionSchema,
   GroupSchema,
@@ -29,7 +30,7 @@ import {
 
 // ---- Envelope ---------------------------------------------------------------
 
-export const ErrorCodeSchema = z.enum(['BAD_REQUEST', 'NOT_FOUND', 'FORBIDDEN', 'INTERNAL']);
+export const ErrorCodeSchema = z.enum(['BAD_REQUEST', 'NOT_FOUND', 'FORBIDDEN', 'BUSY', 'INTERNAL']);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 
 export const ReqSchema = z.object({
@@ -310,6 +311,8 @@ export const Methods = {
     }),
     result: PaneSchema,
   },
+  /** Lean or full context for an agent pane; restarts a running agent (resuming its session). BUSY while it works. */
+  'agent.setContext': { params: z.object({ paneId: z.string(), context: ContextProfileSchema }), result: PaneSchema },
   /** Creates another team lead like `paneId`, with a fresh copy of its team. */
   'team.duplicate': { params: z.object({ paneId: z.string() }), result: PaneSchema },
   /** New team lead whose first message is a saved prompt. */

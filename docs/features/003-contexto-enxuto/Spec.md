@@ -122,8 +122,8 @@ Base: Claude Code 2.1.341, Codex 0.170.0. Pasta descartável no scratchpad, `--m
 - Modelos de time: ida e volta preserva `context`.
 
 ### Verificação Fase 3
-- [ ] `npm test` e `npm run test:int` verdes.
-- [ ] Cenário E2E novo: trocar o perfil pelo menu e ver o chip mudar (CLI falso confere os argumentos).
+- [x] `npm test` e `npm run test:int` verdes.
+- [ ] Cenário E2E novo: trocar o perfil pelo menu e ver o chip mudar (CLI falso confere os argumentos). *Escrito (cenário 12, modo `[fake:args]` do fake-claude), não rodado: o Quadro instalado estava aberto.*
 
 ## Fase 4: Leituras menores para o modelo (E3)
 

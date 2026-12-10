@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { ClosedSession, Suggestion } from '../../shared/protocol.js';
-import type { Pane } from '../../shared/types.js';
+import { effectiveContext, type Pane } from '../../shared/types.js';
+import { emptySlashMenuText } from '../panes/agent/contextLabels.js';
 import { Icon } from '../components/Icon.js';
 import { daemon } from '../daemon/client.js';
 import { Composer, type ComposerHandle } from '../panes/agent/Composer.js';
@@ -190,6 +191,7 @@ function CoordinatorChat({ pane }: { pane: AgentData }) {
   const t = useTranscript(pane.id, { autoStart: 'always', sessionId: pane.config.sessionId });
   const team = useTeam(pane.id);
   const composer = useRef<ComposerHandle>(null);
+  const leanNote = emptySlashMenuText(pane.config.agent, effectiveContext(pane.config));
   const commands = useSlashCommands(pane.id, pane.config.agent);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   useRevealRequest(pane.id, t);
@@ -303,7 +305,8 @@ function CoordinatorChat({ pane }: { pane: AgentData }) {
         placeholder="Mensagem para o Coordenador…"
         disabledPlaceholder={STATUS_LABEL[t.status]}
         onSend={t.send}
-        commands={commands}
+        commands={leanNote ? [] : commands}
+        emptyMenuText={leanNote}
       />
       <CoordinatorFooter pane={pane} busy={t.busy} team={team} />
     </>

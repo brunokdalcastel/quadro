@@ -1,4 +1,4 @@
-import { isReadOnlyRole, type Pane, type Rect, type WorkerRole } from '../../shared/types.js';
+import { isReadOnlyRole, type ContextProfile, type Pane, type Rect, type WorkerRole } from '../../shared/types.js';
 import type { AgentManager } from '../agents/agentManager.js';
 import { AGENT_SIZE, placeNear } from '../orchestration/layout.js';
 import type { RpcRouter } from '../server/rpc.js';
@@ -55,6 +55,7 @@ export async function createTeam(
     agent: AgentPane['config']['agent'];
     model?: string | undefined;
     permissionMode?: string | undefined;
+    context?: ContextProfile | undefined;
   },
 ): Promise<AgentPane> {
   const lead = await startLead(deps, input);
@@ -65,7 +66,7 @@ export async function createTeam(
 /** Creates and starts a team lead right of everything in the project; nothing is sent to it. */
 async function startLead(
   deps: DuplicateTeamDeps,
-  input: { projectId: string; title: string; agent: AgentPane['config']['agent']; model?: string | undefined; permissionMode?: string | undefined; rect?: Rect },
+  input: { projectId: string; title: string; agent: AgentPane['config']['agent']; model?: string | undefined; permissionMode?: string | undefined; context?: ContextProfile | undefined; rect?: Rect },
 ): Promise<AgentPane> {
   if (!deps.store.projects.get(input.projectId)) throw new DuplicateTeamError('NOT_FOUND', 'project not found');
   const all = deps.store.panes.listVisible(input.projectId);
@@ -74,7 +75,7 @@ async function startLead(
     kind: 'agent',
     title: input.title,
     rect: input.rect ?? rectForFirstLead(all.map((p) => p.rect)),
-    config: { agent: input.agent, role: 'master', permissionMode: input.permissionMode ?? 'auto', ...(input.model !== undefined && { model: input.model }) },
+    config: { agent: input.agent, role: 'master', permissionMode: input.permissionMode ?? 'auto', ...(input.model !== undefined && { model: input.model }), ...(input.context !== undefined && { context: input.context }) },
   });
   try {
     await deps.agents.start(lead.id);
@@ -94,6 +95,7 @@ export interface WorkerSpec {
   title: string;
   briefing?: string | undefined;
   workerRole?: WorkerRole | undefined;
+  context?: ContextProfile | undefined;
 }
 
 /**
@@ -120,6 +122,7 @@ export async function spawnWorkers(deps: DuplicateTeamDeps, lead: AgentPane, wor
         permissionMode: w.permissionMode ?? lead.config.permissionMode,
         ...(w.model !== undefined && { model: w.model }),
         ...(w.briefing !== undefined && { briefing: w.briefing }),
+        ...(w.context !== undefined && { context: w.context }),
       },
     });
     try {
@@ -168,19 +171,20 @@ export async function duplicateTeam(deps: DuplicateTeamDeps, leadId: string): Pr
   const workers = teamWorkers(deps.store, lead);
   const briefing = leadBriefing(deps.store, lead.id);
 
-  const { agent, model, permissionMode } = lead.config;
+  const { agent, model, permissionMode, context } = lead.config;
   const copy = await startLead(deps, {
     projectId: lead.projectId,
     title: `${lead.title} (cópia)`,
     agent,
     model,
     permissionMode,
+    context,
     rect: rectForNewLead(lead.rect, all.map((p) => p.rect)),
   });
   const own = await spawnWorkers(
     deps,
     copy,
-    workers.map((w) => ({ agent: w.config.agent, model: w.config.model, permissionMode: w.config.permissionMode, title: w.title, briefing: w.config.briefing, workerRole: w.config.workerRole })),
+    workers.map((w) => ({ agent: w.config.agent, model: w.config.model, permissionMode: w.config.permissionMode, title: w.title, briefing: w.config.briefing, workerRole: w.config.workerRole, context: w.config.context })),
   );
 
   if (briefing !== undefined) {

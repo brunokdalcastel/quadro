@@ -383,6 +383,7 @@ export class Orchestrator {
         agent,
         role: 'worker',
         ...(a.role !== 'implementer' && { workerRole: a.role }),
+        ...(a.fullContext === true && { context: 'full' as const }),
         permissionMode: m.config.permissionMode,
         ...(a.model !== undefined && { model: a.model }),
         ...(a.prompt.length <= 64 * 1024 && a.prompt.trim() !== '' && { briefing: a.prompt }),
