@@ -15,8 +15,10 @@ export interface ClaudeState {
   windowsAt?: number;
   /** Commands the CLI only runs in its interactive terminal (from `init`): left out of the menu. */
   terminalCommands?: string[];
+  /** Ids of `Bash` tool calls still open: only their results carry an exit code. */
+  bashIds: Set<string>;
 }
-export const newClaudeState = (): ClaudeState => ({ textSeq: 0, openText: [] });
+export const newClaudeState = (): ClaudeState => ({ textSeq: 0, openText: [], bashIds: new Set() });
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -24,6 +26,16 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : und
 
 function cap(s: string): string {
   return s.length > TOOL_OUTPUT_CAP ? `${s.slice(0, TOOL_OUTPUT_CAP)}...` : s;
+}
+
+/**
+ * Exit code of a finished `Bash` call from its result: the CLI prefixes a failing command's output with
+ * `Exit code N`; a successful one has no such line. Anything else (an error that is not a command failure) is unknown.
+ */
+export function parseClaudeExitCode(text: string, isError: boolean): number | undefined {
+  const m = /^Exit code (\d+)\n?/.exec(text);
+  if (m?.[1] !== undefined) return Number(m[1]);
+  return isError ? undefined : 0;
 }
 
 function toolResultText(content: unknown): string {
@@ -147,7 +159,11 @@ export function mapClaudeLine(obj: unknown, state: ClaudeState, now: number = Da
         out.push({ type: 'text.done', itemId: id, text });
       } else if (block['type'] === 'tool_use') {
         const id = str(block['id']);
-        if (id) out.push({ type: 'tool.start', itemId: id, name: str(block['name']) ?? 'tool', input: block['input'] });
+        if (id) {
+          const name = str(block['name']) ?? 'tool';
+          if (name === 'Bash') state.bashIds.add(id);
+          out.push({ type: 'tool.start', itemId: id, name, input: block['input'] });
+        }
       }
     }
     return out;
@@ -161,8 +177,11 @@ export function mapClaudeLine(obj: unknown, state: ClaudeState, now: number = Da
       if (isObj(block) && block['type'] === 'tool_result') {
         const id = str(block['tool_use_id']);
         if (!id) continue;
-        const output = cap(toolResultText(block['content']));
-        out.push({ type: 'tool.end', itemId: id, ok: block['is_error'] !== true, ...(output.length > 0 && { output }) });
+        const raw = toolResultText(block['content']);
+        const output = cap(raw);
+        const ok = block['is_error'] !== true;
+        const exitCode = state.bashIds.delete(id) ? parseClaudeExitCode(raw, !ok) : undefined;
+        out.push({ type: 'tool.end', itemId: id, ok, ...(output.length > 0 && { output }), ...(exitCode !== undefined && { exitCode }) });
       }
     }
     return out;

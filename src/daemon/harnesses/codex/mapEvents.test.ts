@@ -37,10 +37,10 @@ describe('mapCodexNotification', () => {
     ]);
     expect(
       run('item/completed', { item: { type: 'commandExecution', id: 'c1', status: 'completed', exitCode: 0, aggregatedOutput: 'ok' } }),
-    ).toEqual([{ type: 'tool.end', itemId: 'c1', ok: true, output: 'ok' }]);
+    ).toEqual([{ type: 'tool.end', itemId: 'c1', ok: true, output: 'ok', exitCode: 0 }]);
     expect(
       run('item/completed', { item: { type: 'commandExecution', id: 'c1', status: 'completed', exitCode: 2, aggregatedOutput: null } }),
-    ).toEqual([{ type: 'tool.end', itemId: 'c1', ok: false }]);
+    ).toEqual([{ type: 'tool.end', itemId: 'c1', ok: false, exitCode: 2 }]);
     expect(
       run('item/completed', { item: { type: 'commandExecution', id: 'c1', status: 'declined', exitCode: null, aggregatedOutput: null } }),
     ).toEqual([{ type: 'tool.end', itemId: 'c1', ok: false, output: 'declined' }]);

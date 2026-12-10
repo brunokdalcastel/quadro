@@ -217,7 +217,7 @@ function CoordinatorChat({ pane }: { pane: AgentData }) {
   }, [projectId]);
 
   const paneRef = useCallback((n: number) => <PaneChip projectId={projectId} number={n} />, [projectId]);
-  const ctx: ItemContext = { pending: t.pending, paneName, decide: t.decide, onPane: (id) => focusPane(projectId, id), paneRef };
+  const ctx: ItemContext = { pending: t.pending, paneName, decide: t.decide, onPane: (id) => focusPane(projectId, id), paneRef, openCommand: (id, seq) => { focusPane(projectId, id); useStore.getState().revealItem(id, seq !== undefined ? { seq } : {}); } };
 
   const sendText = (text: string) => {
     void t.send(text, []).catch(() => composer.current?.setDraft(text));

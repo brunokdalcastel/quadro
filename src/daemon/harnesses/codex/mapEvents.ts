@@ -70,7 +70,7 @@ function toolEnd(item: ThreadItem): AgentEvent | undefined {
     case 'commandExecution': {
       const ok = item.status === 'completed' && (item.exitCode ?? 0) === 0;
       const out = item.aggregatedOutput ? cap(item.aggregatedOutput) : item.status === 'declined' ? 'declined' : undefined;
-      return { type: 'tool.end', itemId: item.id, ok, ...(out !== undefined && { output: out }) };
+      return { type: 'tool.end', itemId: item.id, ok, ...(out !== undefined && { output: out }), ...(typeof item.exitCode === 'number' && { exitCode: item.exitCode }) };
     }
     case 'fileChange': {
       const ok = item.status === 'completed';

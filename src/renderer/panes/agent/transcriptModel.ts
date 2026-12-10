@@ -1,5 +1,5 @@
 import { TRANSCRIPT_MAX_ITEMS } from '../../../shared/limits.js';
-import { LeadEventSchema, MessageFromSchema, type AgentEvent, type Decision, type LeadEvent, type MessageFrom } from '../../../shared/types.js';
+import { LeadEventSchema, MessageFromSchema, ReceiptCommandSchema, ReceiptSuspiciousSchema, type AgentEvent, type Decision, type LeadEvent, type MessageFrom, type ReceiptCommand, type ReceiptSuspicious } from '../../../shared/types.js';
 
 interface Base {
   /** Stable React key. */
@@ -17,6 +17,7 @@ export type Item =
   | (Base & { kind: 'error'; text: string })
   | (Base & { kind: 'guard'; rule: string; path: string; released: boolean })
   | (Base & { kind: 'guardFlag'; rule: string; paths: string[] })
+  | (Base & { kind: 'receipt'; commands: ReceiptCommand[]; failed: number; more: number; suspicious: ReceiptSuspicious[] })
   | (Base & { kind: 'leadStatus'; text: string; events: LeadEvent[]; more: number })
   | (Base & { kind: 'turnEnd'; reason: 'completed' | 'interrupted' | 'error'; durationMs?: number });
 
@@ -130,6 +131,9 @@ export function reduce(items: Item[], e: AgentEvent, ts: number = Date.now(), se
     case 'guard.flag':
       return cap([...items, { ...base, kind: 'guardFlag', rule: e.rule, paths: e.paths }]);
 
+    case 'receipt':
+      return cap([...items, { ...base, kind: 'receipt', commands: e.commands, failed: e.failed, more: e.more, suspicious: e.suspicious ?? [] }]);
+
     case 'lead.status':
       return cap([...items, { ...base, kind: 'leadStatus', text: e.text, events: e.events, more: e.more }]);
 
@@ -171,6 +175,13 @@ export function storedToEvent(r: StoredItem): AgentEvent | undefined {
       return { type: 'guard.block', rule: r.text, path: str(meta['path']), ...(meta['released'] === true && { released: true }) };
     case 'guardFlag':
       return { type: 'guard.flag', rule: r.text, paths: Array.isArray(meta['paths']) ? meta['paths'].filter((p): p is string => typeof p === 'string') : [] };
+    case 'receipt': {
+      const list = <T,>(v: unknown, s: { safeParse(x: unknown): { success: true; data: T } | { success: false } }): T[] =>
+        Array.isArray(v) ? v.flatMap((x) => { const p = s.safeParse(x); return p.success ? [p.data] : []; }) : [];
+      const num = (v: unknown): number => (typeof v === 'number' && v >= 0 ? Math.floor(v) : 0);
+      const suspicious = list(meta['suspicious'], ReceiptSuspiciousSchema);
+      return { type: 'receipt', commands: list(meta['commands'], ReceiptCommandSchema), failed: num(meta['failed']), more: num(meta['more']), ...(suspicious.length > 0 && { suspicious }) };
+    }
     case 'leadStatus': {
       const events = Array.isArray(meta['events']) ? meta['events'].flatMap((x) => { const p = LeadEventSchema.safeParse(x); return p.success ? [p.data] : []; }) : [];
       const more = typeof meta['more'] === 'number' && meta['more'] >= 0 ? Math.floor(meta['more']) : 0;

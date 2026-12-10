@@ -4,6 +4,7 @@ import { ApprovalCard } from './items/ApprovalCard.js';
 import { AssistantMessage } from './items/AssistantMessage.js';
 import { ErrorItem } from './items/ErrorItem.js';
 import { GuardFlagItem, GuardItem } from './items/GuardItem.js';
+import { Receipt } from './items/Receipt.js';
 import { LeadStatus } from './items/LeadStatus.js';
 import { ToolCall } from './items/ToolCall.js';
 import { TurnEnd } from './items/TurnEnd.js';
@@ -19,6 +20,8 @@ export interface ItemContext {
   /** Optional renderer for `[[painel:N]]` references in assistant text (coordinator bar). */
   paneRef?: (n: number) => ReactNode;
   /** Protected-path rules of this worker: which are released and how to release one (agent panes only). */
+  /** Opens a command of a receipt in the pane that ran it, at its transcript row. */
+  openCommand?(paneId: string, seq: number | undefined): void;
   guard?: { released: string[]; release(rule: string): void; revertFile(path: string): Promise<void> };
 }
 
@@ -47,6 +50,8 @@ export function ItemView({ it, ctx }: { it: Item; ctx: ItemContext }) {
       return <GuardItem rule={it.rule} path={it.path} released={it.released || (ctx.guard?.released.includes(it.rule) ?? false)} {...(ctx.guard && { onRelease: () => ctx.guard?.release(it.rule) })} />;
     case 'guardFlag':
       return <GuardFlagItem rule={it.rule} paths={it.paths} {...(ctx.guard && { onRevert: ctx.guard.revertFile })} />;
+    case 'receipt':
+      return <Receipt commands={it.commands} failed={it.failed} more={it.more} suspicious={it.suspicious} {...(ctx.openCommand && { onOpen: ctx.openCommand })} />;
     case 'leadStatus':
       return <LeadStatus text={it.text} events={it.events} more={it.more} onPane={ctx.onPane} />;
     case 'turnEnd':

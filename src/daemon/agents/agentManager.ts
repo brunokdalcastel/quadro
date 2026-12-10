@@ -60,6 +60,13 @@ const DETAIL_CAP = 4096;
 const TAKEOVER_NOTE =
   'NOTE: you just took over as the lead of a team that already exists. You do not remember the earlier conversation. Before planning anything, call list_workers and list_panes to see the current team and what each member is doing.';
 
+/** Text of a receipt row (what search and the exports see). */
+export function receiptSummary(e: Pick<Extract<AgentEvent, { type: 'receipt' }>, 'commands' | 'more' | 'failed' | 'suspicious'>): string {
+  const n = e.commands.length + e.more;
+  const base = `Recibo: ${n} ${n === 1 ? 'comando' : 'comandos'}${e.failed > 0 ? `, ${e.failed} falhou` : ''}`;
+  return e.suspicious && e.suspicious.length > 0 ? `${base} · verde suspeito` : base;
+}
+
 /** Events that are persisted in the transcript (deltas and plain status changes are not). */
 export function transcriptItem(e: AgentEvent): { kind: string; text: string; meta: unknown } | undefined {
   switch (e.type) {
@@ -83,6 +90,8 @@ export function transcriptItem(e: AgentEvent): { kind: string; text: string; met
       return { kind: 'guard', text: e.rule, meta: { path: e.path, ...(e.released && { released: true }) } };
     case 'guard.flag':
       return { kind: 'guardFlag', text: e.rule, meta: { paths: e.paths } };
+    case 'receipt':
+      return { kind: 'receipt', text: receiptSummary(e), meta: { commands: e.commands, failed: e.failed, more: e.more, ...(e.suspicious && { suspicious: e.suspicious }) } };
     case 'lead.status':
       return { kind: 'leadStatus', text: e.text, meta: { events: e.events, more: e.more } };
     default:
@@ -123,7 +132,7 @@ export class AgentManager {
   private readonly sessionModels = new Map<string, string>();
   readonly approvals: Approvals;
   private readonly factory: HarnessFactory;
-  private readonly listeners = new Set<(paneId: string, e: AgentEvent) => void>();
+  private readonly listeners = new Set<(paneId: string, e: AgentEvent, seq?: number) => void>();
   /** Team leads whose CLI was swapped: their next start gets a hand-over note. */
   private readonly takeover = new Set<string>();
 
@@ -157,7 +166,7 @@ export class AgentManager {
   }
 
   /** Subscribes to every agent event (after it was recorded and broadcast). Returns an unsubscribe function. */
-  onEvent(fn: (paneId: string, e: AgentEvent) => void): () => void {
+  onEvent(fn: (paneId: string, e: AgentEvent, seq?: number) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
@@ -430,7 +439,7 @@ export class AgentManager {
     this.broadcastEvent(paneId, e, seq);
     for (const fn of this.listeners) {
       try {
-        fn(paneId, e);
+        fn(paneId, e, seq);
       } catch (err) {
         this.deps.log.warn('agent event listener failed', { paneId, err: err instanceof Error ? err.message : String(err) });
       }

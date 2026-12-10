@@ -217,6 +217,26 @@ export type MessageFrom = z.infer<typeof MessageFromSchema>;
 export const SlashCommandSchema = z.object({ name: z.string(), description: z.string().optional(), argumentHint: z.string().optional() });
 export type SlashCommand = z.infer<typeof SlashCommandSchema>;
 
+/** One shell command a team member ran, as the command receipt lists it (0.8). */
+export const ReceiptCommandSchema = z.object({
+  paneId: z.string(),
+  paneNumber: z.number().int(),
+  itemId: z.string(),
+  /** Transcript row of the command's tool call in its own pane (to jump to it). */
+  seq: z.number().int().optional(),
+  command: z.string().max(2048),
+  ok: z.boolean(),
+  exitCode: z.number().int().optional(),
+  durationMs: z.number().int().min(0),
+  tail: z.string().max(2048),
+  /** Matches one of the project's test commands. */
+  test: z.boolean(),
+});
+export type ReceiptCommand = z.infer<typeof ReceiptCommandSchema>;
+
+export const ReceiptSuspiciousSchema = z.object({ rule: z.string(), paths: z.array(z.string()), paneNumber: z.number().int() });
+export type ReceiptSuspicious = z.infer<typeof ReceiptSuspiciousSchema>;
+
 export const AgentEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session'), sessionId: z.string(), model: z.string().optional() }),
   z.object({ type: z.literal('status'), status: AgentStatusSchema, detail: z.string().optional() }),
@@ -231,7 +251,7 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text.delta'), itemId: z.string(), delta: z.string() }),
   z.object({ type: z.literal('text.done'), itemId: z.string(), text: z.string() }),
   z.object({ type: z.literal('tool.start'), itemId: z.string(), name: z.string(), input: z.unknown() }),
-  z.object({ type: z.literal('tool.end'), itemId: z.string(), ok: z.boolean(), output: z.string().optional() }),
+  z.object({ type: z.literal('tool.end'), itemId: z.string(), ok: z.boolean(), output: z.string().optional(), exitCode: z.number().int().optional() }),
   z.object({ type: z.literal('approval.request'), approvalId: z.string(), title: z.string(), detail: z.string() }),
   z.object({ type: z.literal('approval.resolved'), approvalId: z.string(), decision: DecisionSchema }),
   z.object({
@@ -258,6 +278,14 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('guard.block'), rule: z.string(), path: z.string(), released: z.boolean().optional() }),
   /** An edit to protected paths was found in the turn's diff (Fase 5). */
   z.object({ type: z.literal('guard.flag'), rule: z.string(), paths: z.array(z.string()) }),
+  /** The commands the team ran during the lead's turn, written right after its `turn.end` (0.8). */
+  z.object({
+    type: z.literal('receipt'),
+    commands: z.array(ReceiptCommandSchema),
+    failed: z.number().int().min(0),
+    more: z.number().int().min(0),
+    suspicious: z.array(ReceiptSuspiciousSchema).optional(),
+  }),
 ]);
 export type AgentEvent = z.infer<typeof AgentEventSchema>;
 

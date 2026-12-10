@@ -29,6 +29,8 @@ import { TeamLimitGuard } from './orchestration/teamLimits.js';
 import { RetryCap } from './orchestration/retryCap.js';
 import { GuardMonitor } from './rules/guardMonitor.js';
 import { TurnFlagger, TurnFlags } from './rules/flagTurn.js';
+import { CommandLog } from './receipts/commandLog.js';
+import { Receipts } from './receipts/receipts.js';
 import { RulesService } from './rules/rulesStore.js';
 import { ResumeTracker } from './agents/resume.js';
 import { paneEventData, ProjectEventRecorder } from './store/projectEvents.js';
@@ -110,7 +112,9 @@ async function main(): Promise<void> {
   const guardMonitor = new GuardMonitor({ store, router, agents, log, groupsFor: (id) => rules.forPane(id).protected });
   const turnFlags = new TurnFlags();
   const turnFlagger = new TurnFlagger({ store, agents, log, flags: turnFlags, snapshotFor: (id) => snapshots.get(id) });
-  const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries });
+  const commandLog = new CommandLog({ store, testCommandsFor: (id) => rules.forPane(id).testCommands });
+  const receipts = new Receipts({ store, agents, log, commands: commandLog, flags: turnFlags });
+  const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries, commands: commandLog, flags: turnFlags });
   const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log, guard });
   const leadEvents = new LeadEvents({ store, agents, log, isHeld: (id) => guard.isHeld(id) });
   usage.onUpdate(() => guard.evaluateAll());
@@ -155,6 +159,9 @@ async function main(): Promise<void> {
   });
   const indexer = new SearchIndexer(db, store.settings);
   agents.onEvent((paneId, e) => usage.ingest(paneId, e));
+  // The command log must see a turn's events before the receipt of that turn is built.
+  agents.onEvent((paneId, e, seq) => commandLog.ingest(paneId, e, seq));
+  agents.onEvent((paneId, e) => receipts.ingest(paneId, e));
   const slashCommands = new SlashCommandService({ store, router, log });
   agents.onEvent((paneId, e) => slashCommands.ingest(paneId, e));
   agents.onEvent((paneId, e) => {
@@ -175,6 +182,7 @@ async function main(): Promise<void> {
     retries.forget(id);
     guardMonitor.forget(id);
     turnFlagger.forget(id);
+    commandLog.forget(id);
     rules.forgetPane(id);
   } });
 

@@ -585,6 +585,17 @@ button.tl-more { cursor: pointer; text-decoration: underline; }
 .ag-guard { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); border-radius: 6px; }
 .ag-guard-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ag-guard button { font-size: 12px; padding: 2px 10px; }
+.ag-receipt { font-size: 12px; padding: 6px 10px; border-radius: 6px; background: color-mix(in srgb, var(--fg, #888) 6%, transparent); }
+.ag-receipt summary { cursor: pointer; display: flex; align-items: center; gap: 8px; }
+.ag-receipt-chip { color: var(--bg, #000); background: var(--danger, #d9534f); border-radius: 10px; padding: 0 8px; font-size: 11px; }
+.ag-receipt-warn { margin: 6px 0; color: var(--danger, #d9534f); }
+.ag-receipt-list { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.ag-receipt-open { all: unset; cursor: pointer; display: block; max-width: 100%; overflow-wrap: anywhere; }
+.ag-receipt-open:hover code { text-decoration: underline; }
+.ag-receipt-meta { color: var(--fg-dim, inherit); }
+.ag-receipt-fail .ag-receipt-meta { color: var(--danger, #d9534f); }
+.ag-receipt-tail { margin: 4px 0 0; padding: 6px 8px; max-height: 160px; overflow: auto; background: color-mix(in srgb, var(--fg, #888) 8%, transparent); border-radius: 4px; white-space: pre-wrap; }
+.ag-receipt-more { margin: 6px 0 0; color: var(--fg-dim, inherit); }
 .ag-guard-done { color: var(--fg-dim, inherit); }
 .ag-guard-files { flex: 1 1 100%; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; order: 3; }
 .ag-guard-files li { display: flex; align-items: center; gap: 8px; }

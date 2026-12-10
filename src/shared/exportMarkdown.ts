@@ -1,6 +1,6 @@
 import { leadSummary } from './leadStatusText.js';
 import { toolLabel } from './toolLabels.js';
-import { LeadEventSchema, MessageFromSchema, type AgentId, type LeadEvent } from './types.js';
+import { LeadEventSchema, MessageFromSchema, ReceiptCommandSchema, type AgentId, type LeadEvent } from './types.js';
 
 /** Upper bound of one exported file; past it the export is cut (C3). */
 export const EXPORT_MAX_BYTES = 16 * 1024 * 1024;
@@ -146,6 +146,19 @@ export function transcriptToMarkdown(meta: ExportMeta, items: ExportItem[], maxB
       case 'guardFlag':
         note(`editou caminho protegido (regra ${it.text})`);
         break;
+      case 'receipt': {
+        const commands = Array.isArray(m['commands']) ? m['commands'].flatMap((x) => { const p = ReceiptCommandSchema.safeParse(x); return p.success ? [p.data] : []; }) : [];
+        const lines = commands.map((c) => {
+          const state = c.exitCode !== undefined ? `saída ${c.exitCode}` : c.ok ? 'ok' : 'falhou';
+          const cmd = (c.command.split('\n')[0] ?? '').replaceAll('`', "'");
+          return `- \`${cmd}\` — ${state} · painel ${c.paneNumber} · ${Math.max(1, Math.round(c.durationMs / 1000))} s`;
+        });
+        const more = typeof m['more'] === 'number' && m['more'] > 0 ? [`- … e mais ${m['more']}`] : [];
+        const suspicious = Array.isArray(m['suspicious']) && m['suspicious'].length > 0 ? ['', '> verde suspeito: um worker editou caminho protegido neste turno'] : [];
+        blocks.push([`**${it.text.trim().split(' · ')[0] ?? 'Recibo'}**`, '', ...lines, ...more, ...suspicious].join('\n'));
+        speaker = undefined;
+        break;
+      }
       case 'leadStatus': {
         const events: LeadEvent[] = Array.isArray(m['events'])
           ? m['events'].flatMap((x) => {

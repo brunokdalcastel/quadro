@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AgentEvent } from '../types.js';
-import { mapClaudeLine, newClaudeState } from './claudeEvents.js';
+import { mapClaudeLine, newClaudeState, parseClaudeExitCode } from './claudeEvents.js';
 
 const dir = resolve(import.meta.dirname, '..', '..', '..', '..', 'tests', 'fixtures', 'claude');
 
@@ -176,5 +176,36 @@ describe('slash commands', () => {
   it('emits nothing when init has no slash_commands', () => {
     const evs = mapClaudeLine({ type: 'system', subtype: 'init', session_id: 's1' }, newClaudeState());
     expect(evs.some((e) => e.type === 'commands')).toBe(false);
+  });
+});
+
+describe('exit code of Bash calls', () => {
+  it('parseClaudeExitCode follows the spike format', () => {
+    expect(parseClaudeExitCode('Exit code 3\nout', true)).toBe(3);
+    expect(parseClaudeExitCode('Exit code 127', true)).toBe(127);
+    expect(parseClaudeExitCode('out', false)).toBe(0);
+    expect(parseClaudeExitCode('Permission to use Bash with command x has been denied.', true)).toBeUndefined();
+    expect(parseClaudeExitCode('some Exit code 3 inside', false)).toBe(0);
+  });
+
+  const use = (id: string, name: string): unknown => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input: { command: 'x' } }] } });
+  const result = (id: string, content: string, isError: boolean): unknown => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error: isError }] } });
+
+  it('adds exitCode only to the end of a Bash call', () => {
+    const s = newClaudeState();
+    mapClaudeLine(use('b1', 'Bash'), s);
+    mapClaudeLine(use('r1', 'Read'), s);
+    expect(mapClaudeLine(result('b1', 'Exit code 3\nboom', true), s)).toEqual([{ type: 'tool.end', itemId: 'b1', ok: false, output: 'Exit code 3\nboom', exitCode: 3 }]);
+    expect(mapClaudeLine(result('r1', 'text', false), s)).toEqual([{ type: 'tool.end', itemId: 'r1', ok: true, output: 'text' }]);
+  });
+
+  it('a Bash call that succeeded exits 0; a denied one has no code', () => {
+    const s = newClaudeState();
+    mapClaudeLine(use('b1', 'Bash'), s);
+    mapClaudeLine(use('b2', 'Bash'), s);
+    expect(mapClaudeLine(result('b1', 'hi', false), s)[0]).toMatchObject({ ok: true, exitCode: 0 });
+    const denied = mapClaudeLine(result('b2', 'Permission to use Bash with command x has been denied.', true), s)[0];
+    expect(denied).toMatchObject({ ok: false });
+    expect(denied && 'exitCode' in denied).toBe(false);
   });
 });

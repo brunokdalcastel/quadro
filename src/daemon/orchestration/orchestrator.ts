@@ -19,6 +19,8 @@ import { capText } from '../store/repos/transcriptRepo.js';
 import { AGENT_SIZE, NOTE_SIZE, placeNear, TERMINAL_SIZE } from './layout.js';
 import { canControl, type Caller } from './permissions.js';
 import { WaitRegistry, type WaitOutcome } from './waits.js';
+import type { CommandLog } from '../receipts/commandLog.js';
+import type { TurnFlags } from '../rules/flagTurn.js';
 
 export type OrchestratorErrorCode = 'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'BUSY' | 'QUOTA_HOLD' | 'RETRY_CAP';
 
@@ -42,6 +44,9 @@ export interface OrchestratorDeps {
   guard?: Pick<TeamLimitGuard, 'isHeld' | 'enqueue'>;
   /** Correction cap per worker (0.8). */
   retries?: Pick<RetryCap, 'reset' | 'beforeSend' | 'assertClosable' | 'state'>;
+  /** Shell commands each agent ran and the protected-path flags, so a worker's result carries what it really did (0.8). */
+  commands?: Pick<CommandLog, 'lastTurn' | 'turnStart'>;
+  flags?: Pick<TurnFlags, 'since'>;
 }
 
 const TERMINAL_COLS = 120;
@@ -290,11 +295,16 @@ export class Orchestrator {
   private workerResult(paneId: string, outcome: WaitOutcome) {
     if (outcome === 'done') this.d.waits.consume(paneId);
     const st = this.d.agents.state(paneId);
+    const commands = this.d.commands?.lastTurn(paneId);
+    const turnStart = this.d.commands?.turnStart(paneId);
+    const edits = turnStart === undefined ? [] : (this.d.flags?.since(paneId, turnStart) ?? []).map((f) => ({ rule: f.rule, paths: f.paths }));
     return {
       workerId: paneId,
       status: st.status,
       lastText: capText(st.lastText, READ_CAP_BYTES),
       cursor: this.latestSeq(paneId),
+      ...(commands && { commands: commands.map((c) => ({ command: c.command, ok: c.ok, ...(c.exitCode !== undefined && { exitCode: c.exitCode }), durationMs: c.durationMs, tail: c.tail })) }),
+      ...(edits.length > 0 && { protectedEdits: edits }),
       ...(outcome === 'timeout' && { timedOut: true }),
       ...(outcome === 'closed' && { closed: true }),
       ...this.quotaInfo(paneId),

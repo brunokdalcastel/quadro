@@ -5,6 +5,7 @@
 //  - slow    streams text until interrupted (control_request) or 30 s pass
 //  - quota / quotaerr  report the 5 h window at 95% (turn completes) / 100% (turn fails with the limit text)
 //  - denied  tries to Edit tests/billing.test.ts and gets Claude's deny-rule refusal back (protected paths, 0.8)
+//  - bash    runs `npm test` through Bash, which fails with the CLI's "Exit code 3" text (command receipt, 0.8)
 //  - edit    rewrites base.txt and creates fake-new.txt in its cwd ("Mudanças" tab), then answers
 import { readFileSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -168,6 +169,15 @@ async function turn(msg) {
     });
     textBlocks('The edit was refused.');
     result({ result: 'The edit was refused.' });
+  } else if (mode === 'bash') {
+    init();
+    out({ type: 'assistant', message: { id: 'msg_b', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_bash1', name: 'Bash', input: { command: 'npm test' } }] } });
+    out({
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_bash1', content: 'Exit code 3\nFAIL one test', is_error: true }] },
+    });
+    textBlocks('The tests failed.');
+    result({ result: 'The tests failed.' });
   } else if (mode === 'edit') {
     init();
     writeFileSync(join(process.cwd(), 'base.txt'), 'changed by the fake agent\n');

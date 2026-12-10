@@ -26,6 +26,7 @@ export function itemText(it: Item): string {
     case 'turnEnd':
     case 'guard':
     case 'guardFlag':
+    case 'receipt':
       return '';
   }
 }

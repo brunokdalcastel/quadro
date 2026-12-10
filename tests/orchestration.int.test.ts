@@ -20,6 +20,9 @@ import { readLeadQueue } from '../src/daemon/orchestration/leadQueue.js';
 import { readPendingConfig, setPendingConfig } from '../src/daemon/orchestration/pendingConfig.js';
 import { Orchestrator } from '../src/daemon/orchestration/orchestrator.js';
 import { RetryCap } from '../src/daemon/orchestration/retryCap.js';
+import { CommandLog } from '../src/daemon/receipts/commandLog.js';
+import { Receipts } from '../src/daemon/receipts/receipts.js';
+import { TurnFlags } from '../src/daemon/rules/flagTurn.js';
 import { resolveRules } from '../src/shared/rules.js';
 import { WaitRegistry } from '../src/daemon/orchestration/waits.js';
 import { deletePane } from '../src/daemon/panes/deletePane.js';
@@ -70,7 +73,12 @@ const pty = new PtyManager(
 );
 const waits = new WaitRegistry((id) => ['starting', 'working', 'awaiting_approval'].includes(agents.state(id).status));
 const retries = new RetryCap({ store, router, log: nullLogger, rulesFor: () => resolveRules() });
-const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log: nullLogger, retries });
+const commandLog = new CommandLog({ store, testCommandsFor: () => ['npm test'] });
+const turnFlags = new TurnFlags();
+const receipts = new Receipts({ store, agents, log: nullLogger, commands: commandLog, flags: turnFlags });
+agents.onEvent((paneId, e, seq) => commandLog.ingest(paneId, e, seq));
+agents.onEvent((paneId, e) => receipts.ingest(paneId, e));
+const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log: nullLogger, retries, commands: commandLog, flags: turnFlags });
 const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log: nullLogger, models: async () => [] });
 const http = createHttpServer({
   token: 'ui-token',
@@ -232,6 +240,49 @@ describe('master orchestration over the real MCP server', () => {
     expect(done.data.status).toBe('idle');
     expect(done.data.timedOut).toBeUndefined();
   }, 90_000);
+
+  it('command receipt: wait_for_worker carries the commands, and the lead gets a receipt item after its turn', async () => {
+    modes.claude = 'bash';
+    try {
+      const masterId = newMaster();
+      const m = await mcpFor(masterId);
+      const spawned = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'run the tests' });
+      expect(spawned.isError, spawned.raw).toBe(false);
+      const done = await callTool(m, 'wait_for_worker', { workerId: spawned.data.workerId, timeoutMs: 20_000 });
+      expect(done.isError, done.raw).toBe(false);
+      expect(done.data.commands).toHaveLength(1);
+      expect(done.data.commands[0]).toMatchObject({ command: 'npm test', ok: false, exitCode: 3 });
+      expect(done.data.commands[0].tail).toContain('FAIL one test');
+
+      // the lead runs its own turn (the fake runs the same failing command) and the receipt follows it
+      await agents.start(masterId);
+      await agents.send(masterId, 'check it');
+      const deadline = Date.now() + 20_000;
+      let row: { kind: string; text: string; meta?: unknown } | undefined;
+      while (!row && Date.now() < deadline) {
+        row = store.transcript.list(masterId, 0, 200).find((r) => r.kind === 'receipt');
+        if (!row) await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(row, 'receipt row').toBeDefined();
+      const items = store.transcript.list(masterId, 0, 200);
+      expect(items.findIndex((r) => r.kind === 'receipt')).toBeGreaterThan(items.findIndex((r) => r.kind === 'turn.end'));
+      expect(row?.text).toBe('Recibo: 1 comando, 1 falhou');
+      expect((row?.meta as { commands: { exitCode: number; test: boolean; seq?: number }[] }).commands[0]).toMatchObject({ exitCode: 3, test: true });
+      expect((row?.meta as { commands: { seq?: number }[] }).commands[0]?.seq).toBeTypeOf('number');
+    } finally {
+      modes.claude = 'simple';
+    }
+  }, 60_000);
+
+  it('a turn with no command leaves no receipt', async () => {
+    const masterId = newMaster();
+    await agents.start(masterId);
+    await agents.send(masterId, 'hello');
+    const deadline = Date.now() + 20_000;
+    while (!store.transcript.list(masterId, 0, 200).some((r) => r.kind === 'turn.end') && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(store.transcript.list(masterId, 0, 200).some((r) => r.kind === 'receipt')).toBe(false);
+  }, 60_000);
 
   it('wait_for_worker times out without error, BUSY blocks send, interrupt ends the turn', async () => {
     modes.claude = 'slow';
