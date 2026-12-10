@@ -53,6 +53,10 @@ export function isReadOnlyRole(role?: WorkerRole): boolean {
   return role === 'reviewer' || role === 'investigator';
 }
 
+/** `lean`: the agent starts without the user's skills and MCP servers (only the `quadro` server). */
+export const ContextProfileSchema = z.enum(['full', 'lean']);
+export type ContextProfile = z.infer<typeof ContextProfileSchema>;
+
 export const AgentConfigSchema = z.object({
   agent: AgentIdSchema,
   model: z.string().min(1).optional(),
@@ -67,9 +71,16 @@ export const AgentConfigSchema = z.object({
   workerRole: WorkerRoleSchema.optional(),
   /** Protected-path rules the user released for this pane (until it closes). */
   releasedRules: z.array(z.string().max(40)).max(20).optional(),
+  /** Context profile; absent = the role's default (see `effectiveContext`). */
+  context: ContextProfileSchema.optional(),
 });
 export type AgentConfig = z.infer<typeof AgentConfigSchema>;
 export type AgentRole = AgentConfig['role'];
+
+/** Workers start lean by default; the coordinator, team leads and solo agents start with the full context. */
+export function effectiveContext(config: Pick<AgentConfig, 'role' | 'context'>): ContextProfile {
+  return config.context ?? (config.role === 'worker' ? 'lean' : 'full');
+}
 
 export const TerminalConfigSchema = z.object({
   shell: z.string().min(1),

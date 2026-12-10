@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { READ_CAP_BYTES } from '../../shared/limits.js';
 import type { ImageAttachment } from '../../shared/images.js';
-import { isReadOnlyRole, type AgentEvent, type AgentId, type AgentStatus, type Decision, type MessageFrom, type Pane, type Worktree } from '../../shared/types.js';
+import { effectiveContext, isReadOnlyRole, type AgentEvent, type AgentId, type AgentStatus, type Decision, type MessageFrom, type Pane, type Worktree } from '../../shared/types.js';
 import type { PaneTokens } from '../control/paneTokens.js';
 import { ClaudeHarness } from '../harnesses/claude/claudeHarness.js';
 import { AgyHarness } from '../harnesses/agy/agyHarness.js';
@@ -229,6 +229,7 @@ export class AgentManager {
           role,
           permissionMode: normalizePermissionMode(pane.config.permissionMode),
           ...(isReadOnlyRole(pane.config.workerRole) && { readOnly: true }),
+          ...(effectiveContext(pane.config) === 'lean' && { lean: true }),
           ...(role === 'worker' && !isReadOnlyRole(pane.config.workerRole) && this.deps.protectedFor && { protectedPaths: this.guardedGroups(pane) }),
           ...(role === 'master' && { systemPrompt: this.takeover.delete(paneId) ? `${masterPrompt}\n\n${TAKEOVER_NOTE}` : masterPrompt }),
           requestApproval: (info) => this.askUser(paneId, info.title, info.detail).decision,

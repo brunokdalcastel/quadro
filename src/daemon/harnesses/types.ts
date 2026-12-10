@@ -17,6 +17,8 @@ export interface StartOptions {
   readOnly?: boolean;
   /** Implementer workers: groups of project-relative globs the agent may not edit (already without the released ones). */
   protectedPaths?: { name: string; paths: string[] }[];
+  /** Lean context: start without the user's skills and MCP servers (the `quadro` server stays). */
+  lean?: boolean;
   /** MCP server to expose as `quadro`. `env` is merged into the agent process env (holds the pane token). */
   mcp: { command: string; args: string[]; env: Record<string, string> };
   /**
