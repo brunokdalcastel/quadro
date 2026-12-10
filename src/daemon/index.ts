@@ -31,6 +31,7 @@ import { GuardMonitor } from './rules/guardMonitor.js';
 import { TurnFlagger, TurnFlags } from './rules/flagTurn.js';
 import { CommandLog } from './receipts/commandLog.js';
 import { Receipts } from './receipts/receipts.js';
+import { AbsenceWatch } from './receipts/absence.js';
 import { RulesService } from './rules/rulesStore.js';
 import { ResumeTracker } from './agents/resume.js';
 import { paneEventData, ProjectEventRecorder } from './store/projectEvents.js';
@@ -114,6 +115,7 @@ async function main(): Promise<void> {
   const turnFlagger = new TurnFlagger({ store, agents, log, flags: turnFlags, snapshotFor: (id) => snapshots.get(id) });
   const commandLog = new CommandLog({ store, testCommandsFor: (id) => rules.forPane(id).testCommands });
   const receipts = new Receipts({ store, agents, log, commands: commandLog, flags: turnFlags });
+  const absence = new AbsenceWatch({ store, router, log, cfgFor: (id) => rules.forPane(id).alarms });
   const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries, commands: commandLog, flags: turnFlags });
   const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log, guard });
   const leadEvents = new LeadEvents({ store, agents, log, isHeld: (id) => guard.isHeld(id) });
@@ -137,6 +139,7 @@ async function main(): Promise<void> {
     usage.stop();
     guard.dispose();
     guardMonitor.dispose();
+    absence.stop();
     indexer.stop();
     leadEvents.dispose(); // leads exiting now must not wake the coordinator
     await agents.stopAll();
@@ -162,6 +165,7 @@ async function main(): Promise<void> {
   // The command log must see a turn's events before the receipt of that turn is built.
   agents.onEvent((paneId, e, seq) => commandLog.ingest(paneId, e, seq));
   agents.onEvent((paneId, e) => receipts.ingest(paneId, e));
+  agents.onEvent((paneId, e) => absence.ingest(paneId, e));
   const slashCommands = new SlashCommandService({ store, router, log });
   agents.onEvent((paneId, e) => slashCommands.ingest(paneId, e));
   agents.onEvent((paneId, e) => {
@@ -183,6 +187,7 @@ async function main(): Promise<void> {
     guardMonitor.forget(id);
     turnFlagger.forget(id);
     commandLog.forget(id);
+    absence.forget(id);
     rules.forgetPane(id);
   } });
 
@@ -190,6 +195,7 @@ async function main(): Promise<void> {
   usage.start();
   void indexer.start().catch((e) => log.warn('search backfill failed', { err: e instanceof Error ? e.message : String(e) }));
   guard.start();
+  absence.start();
   // Worktrees no pane uses any more are only logged: deleting work is the user's call (B1).
   void (async () => {
     const projects = store.projects.recent(100);

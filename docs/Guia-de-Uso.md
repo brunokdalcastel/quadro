@@ -199,6 +199,18 @@ No rodapé do líder de time (e do Coordenador) há o botão de limite de cota: 
 
 A cota é da conta: outros times do mesmo CLI gastam a mesma janela. O limite não está disponível para o Antigravity. Os medidores de uso de cada CLI ficam na barra do topo, à direita.
 
+## 10b. Regras e travas (0.8)
+
+O Quadro aplica estas regras no daemon e nos flags dos CLIs, não só no prompt.
+
+- **Teto de correções.** Cada `send_to_worker` aceito conta como uma rodada (a primeira instrução não conta). No teto (padrão 3) o worker fica "no teto": o líder não manda mais nada e não fecha o worker até você clicar em **Liberar mais N** (faixa do painel ou aviso). O contador sobrevive a reinício.
+- **Função do worker.** `implementador` edita; `revisor` e `investigador` são somente leitura (Claude em `plan`, Codex em `read-only`).
+- **Caminhos protegidos.** Grupos `testes`, `ci`, `instrucoes` e `quadro` (`.quadro/**`, sempre). No Claude a edição é negada antes de acontecer (vale nos 4 modos); no Antigravity vira uma aprovação "Bloqueado pela regra X. Liberar?" (em `bypass` só flagra); no Codex só flagra. Liberar vale até o painel fechar.
+- **Flagrante.** No fim do turno o diff é comparado com as regras; edição em caminho protegido gera aviso e o botão de reverter. Projeto sem git não flagra.
+- **Recibo.** Abaixo da resposta do líder: os comandos que ele e os workers rodaram (comando, código de saída, duração, cauda da saída). **Verde suspeito** aparece quando houve edição em caminho protegido no mesmo turno. Turno sem comando não gera recibo.
+- **Alarmes.** Aviso (e linha do tempo) quando um worker fica 10 min `working` sem nenhuma saída, ou quando uma aprovação espera 15 min. Um aviso por ocorrência; um evento novo rearma.
+- **Arquivo `.quadro/regras.json`.** Regras do projeto (`retryCap`, `protected`, `testCommands`, `alarms`); o time pode ajustar por cima em Configurações › Regras. O Quadro só grava o arquivo quando você clica em **Gravar**.
+
 ## 11. Exportar conversas e modelos de time
 
 ### Exportar em Markdown

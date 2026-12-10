@@ -10,7 +10,7 @@ export const KIND_GROUPS = {
   approvals: { label: 'Aprovações', kinds: ['approval.requested', 'approval.resolved'] },
   problems: { label: 'Erros e cota', kinds: ['error', 'quota'] },
   panes: { label: 'Painéis', kinds: ['pane.created', 'pane.closed'] },
-  teams: { label: 'Retenção e travas', kinds: ['team.held', 'team.released', 'retry.capped', 'retry.released', 'rule.blocked', 'rule.flagged', 'rule.released'] },
+  teams: { label: 'Retenção e travas', kinds: ['team.held', 'team.released', 'retry.capped', 'retry.released', 'rule.blocked', 'rule.flagged', 'rule.released', 'alarm'] },
 } as const satisfies Record<string, { label: string; kinds: readonly ProjectEventKind[] }>;
 export type KindGroup = keyof typeof KIND_GROUPS;
 
@@ -107,6 +107,11 @@ export function eventLabel(e: Pick<ProjectEvent, 'kind' | 'data'>): string {
       const rule = str(d['rule']);
       return `regra ${rule ?? '?'} liberada`;
     }
+    case 'alarm': {
+      const min = d['minutes'];
+      const n = typeof min === 'number' ? ` há ${min} min` : '';
+      return d['alarm'] === 'approval' ? `espera aprovação${n}` : `sem saída${n}`;
+    }
   }
 }
 
@@ -120,6 +125,7 @@ export function eventTone(kind: ProjectEventKind): 'ok' | 'warn' | 'bad' | 'mute
       return 'ok';
     case 'rule.blocked':
     case 'rule.flagged':
+    case 'alarm':
       return 'warn';
     case 'approval.requested':
     case 'team.held':

@@ -38,6 +38,7 @@ const ICON: Record<ProjectEventKind, IconName> = {
   'rule.blocked': 'stop',
   'rule.flagged': 'stop',
   'rule.released': 'play',
+  alarm: 'bell',
 };
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));

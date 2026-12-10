@@ -327,6 +327,7 @@ export const ProjectEventKindSchema = z.enum([
   'rule.blocked',
   'rule.flagged',
   'rule.released',
+  'alarm',
 ]);
 export type ProjectEventKind = z.infer<typeof ProjectEventKindSchema>;
 
