@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon.js';
 import { daemon } from '../daemon/client.js';
 import { useStore } from '../state/store.js';
 import { resolveSection, SETTINGS_SECTIONS } from './sections.js';
+import { RulesSection } from './RulesSection.js';
 import { UpdatesSection } from './UpdatesSection.js';
 
 /** Settings dialog: section navigation on the left, the active section on the right. */
@@ -52,7 +53,9 @@ export function SettingsModal() {
               <Icon name="close" size={14} />
             </button>
           </header>
-          <div className="set-content">{section.id === 'updates' && <UpdatesSection version={version} />}</div>
+          <div className="set-content">{section.id === 'updates' && <UpdatesSection version={version} />}
+            {section.id === 'rules' && <RulesSection />}
+          </div>
         </section>
       </div>
     </div>

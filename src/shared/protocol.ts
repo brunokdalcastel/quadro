@@ -3,6 +3,7 @@ import { ImageAttachmentSchema, imagesBase64Size, MAX_IMAGES, MAX_TOTAL_IMAGES_B
 import { UsageEntrySchema } from './usage.js';
 import { SavedPromptSchema, SavePromptSchema } from './prompts.js';
 import { TeamTemplateSchema } from './teamTemplates.js';
+import { EffectiveRulesSchema, RuleSourceSchema, RulesFileSchema, TeamRulesSchema } from './rules.js';
 import {
   AgentConfigSchema,
   AgentEventSchema,
@@ -124,8 +125,23 @@ export const TeamInfoSchema = z.object({
   reason: z.string().optional(),
   /** Messages held for this pane. */
   queued: z.array(z.object({ text: z.string(), from: MessageFromSchema.optional(), ts: z.number() })),
+  /** Correction cap in force for the team's workers and where it comes from. */
+  retryCap: z.object({ value: z.number().int(), source: RuleSourceSchema }),
 });
 export type TeamInfo = z.infer<typeof TeamInfoSchema>;
+
+/** The rules of a project: in force, as stored, where they live, and the detected draft (not applied). */
+export const ProjectRulesResultSchema = z.object({
+  effective: EffectiveRulesSchema,
+  /** The stored file, when there is a usable one. */
+  file: RulesFileSchema.optional(),
+  storage: z.enum(['file', 'db']),
+  git: z.boolean(),
+  /** Why the stored file cannot be used (the defaults apply meanwhile). */
+  error: z.string().optional(),
+  draft: z.object({ file: RulesFileSchema, found: z.array(z.string()) }).optional(),
+});
+export type ProjectRulesResult = z.infer<typeof ProjectRulesResultSchema>;
 
 /** Guard state of a worker: its correction rounds against the team's cap (more fields come with later phases). */
 export const WorkerGuardSchema = z.object({
@@ -193,6 +209,12 @@ export const Methods = {
   'team.setLimit': { params: z.object({ paneId: z.string(), limit: TeamLimitSchema.nullable() }), result: TeamInfoSchema },
   /** "Liberar": the team runs again until its quota window resets; held messages go out. */
   'team.release': { params: z.object({ paneId: z.string() }), result: TeamInfoSchema },
+  /** Sets (or with null removes) the team's own rules (the correction cap) over the project's. */
+  'team.setRules': { params: z.object({ paneId: z.string(), rules: TeamRulesSchema.nullable() }), result: TeamInfoSchema },
+  'rules.get': { params: z.object({ projectId: z.string() }), result: ProjectRulesResultSchema },
+  /** Stores the project rules (`.quadro/regras.json` with git, the database without) and drops the draft. */
+  'rules.save': { params: z.object({ projectId: z.string(), file: RulesFileSchema }), result: ProjectRulesResultSchema },
+  'rules.discardDraft': { params: z.object({ projectId: z.string() }), result: ProjectRulesResultSchema },
   /** Correction rounds of a worker against the cap. */
   'worker.guard': { params: z.object({ paneId: z.string() }), result: WorkerGuardSchema },
   /** "Liberar mais N": zeroes the worker's correction count and lifts the cap block. */
@@ -394,6 +416,8 @@ export const Topics = {
   'team.hold': z.object({ projectId: z.string(), teamId: z.string(), held: z.boolean() }),
   /** A worker's guard state (correction cap, later released rules) changed: its pane reloads `worker.guard`. */
   'worker.guard': z.object({ projectId: z.string(), paneId: z.string() }),
+  /** The rules of a project (file, database, draft or a team adjustment) changed. */
+  'rules.changed': z.object({ projectId: z.string() }),
   /** The saved team templates changed (explorer and palette reload them). */
   'team.templates': z.array(TeamTemplateSchema),
   /** An agent's turn ended: its "Mudanças" tab reloads if open. */

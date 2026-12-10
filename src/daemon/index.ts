@@ -27,7 +27,7 @@ import { Orchestrator } from './orchestration/orchestrator.js';
 import { WaitRegistry } from './orchestration/waits.js';
 import { TeamLimitGuard } from './orchestration/teamLimits.js';
 import { RetryCap } from './orchestration/retryCap.js';
-import { resolveRules } from '../shared/rules.js';
+import { RulesService } from './rules/rulesStore.js';
 import { ResumeTracker } from './agents/resume.js';
 import { paneEventData, ProjectEventRecorder } from './store/projectEvents.js';
 import { SearchIndexer } from './store/searchIndexer.js';
@@ -98,8 +98,9 @@ async function main(): Promise<void> {
     },
     onDeliver: (pane) => waits.markSent(pane.id),
   });
-  // Correction cap per worker (0.8). Phase 3 feeds it the project file and the team's adjustment.
-  const retries = new RetryCap({ store, router, log, rulesFor: () => resolveRules(undefined, undefined) });
+  // Rules in three layers (default, project file, team adjustment) and the correction cap per worker (0.8).
+  const rules = new RulesService({ store, router, log });
+  const retries = new RetryCap({ store, router, log, rulesFor: (id) => rules.forPane(id) });
   const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries });
   const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log, guard });
   const leadEvents = new LeadEvents({ store, agents, log, isHeld: (id) => guard.isHeld(id) });
@@ -138,7 +139,9 @@ async function main(): Promise<void> {
   router.tap((topic, data) => {
     if (topic !== 'pane.created') return;
     const pane = PaneSchema.safeParse(data);
-    if (pane.success) recorder.recordPane(pane.data, 'pane.created', paneEventData(pane.data));
+    if (!pane.success) return;
+    recorder.recordPane(pane.data, 'pane.created', paneEventData(pane.data));
+    if (pane.data.kind === 'agent' && pane.data.config.role === 'master') rules.ensureDraft(pane.data.projectId);
   });
   const indexer = new SearchIndexer(db, store.settings);
   agents.onEvent((paneId, e) => usage.ingest(paneId, e));
@@ -151,13 +154,14 @@ async function main(): Promise<void> {
     }
   });
 
-  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, indexer, slashCommands, onPaneClosed: (id) => {
+  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, rules, indexer, slashCommands, onPaneClosed: (id) => {
     recorder.forget(id);
     slashCommands.forget(id);
     waits.markClosed(id);
     snapshots.forget(id);
     guard.forget(id);
     retries.forget(id);
+    rules.forgetPane(id);
   } });
 
   port = await listenLoopback(http);

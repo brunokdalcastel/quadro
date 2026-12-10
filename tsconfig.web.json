@@ -8,5 +8,5 @@
     "types": []
   },
   "include": ["src/shared", "src/renderer"],
-  "exclude": ["src/shared/**/*.test.ts", "src/shared/ids.ts", "src/shared/rules.ts"]
+  "exclude": ["src/shared/**/*.test.ts", "src/shared/ids.ts"]
 }

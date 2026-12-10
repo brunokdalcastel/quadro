@@ -426,6 +426,21 @@ button.danger:hover:not(:disabled) { border-color: var(--err); color: var(--err)
 .switch:checked { background: var(--accent); border-color: var(--accent); }
 .switch:checked::after { transform: translateX(14px); background: var(--on-accent); }
 .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rules { display: flex; flex-direction: column; gap: 12px; }
+.rules-note { margin: 0; font-size: 12px; color: var(--fg-2); }
+.rules-note.warn { color: var(--warn); }
+.rules-error { margin: 0; font-size: 12px; color: var(--err); }
+.rules-draft { padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--radius); font-size: 12px; }
+.rules-draft ul { margin: 6px 0 0; padding-left: 18px; color: var(--fg-2); }
+.rules-h { margin: 4px 0 0; font-size: 13px; font-weight: 600; }
+.rules-chip { margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; font-size: 10px; color: var(--fg-3); }
+.rules-num { width: 64px; text-align: right; }
+.rules-groups { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.rules-group { width: 100%; display: flex; flex-direction: column; gap: 4px; }
+.rules-group-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.rules-group textarea, .rules > textarea { width: 100%; box-sizing: border-box; font-family: var(--mono, monospace); font-size: 12px; }
+.rules-group.locked { opacity: 0.7; }
+.rules-group-head .link { border: none; background: transparent; color: var(--accent); padding: 0; }
 .upd { display: flex; flex-direction: column; gap: 14px; }
 .upd-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .upd-notes h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }

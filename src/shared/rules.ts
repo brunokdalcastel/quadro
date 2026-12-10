@@ -1,4 +1,3 @@
-import { posix } from 'node:path';
 import { z } from 'zod';
 
 /** Rules for the agent teams (0.8): retry cap, protected paths, test commands and alarms. Pure, no I/O. */
@@ -29,21 +28,20 @@ export type RulesFile = z.infer<typeof RulesFileSchema>;
 export const TeamRulesSchema = z.object({ retryCap: RetryCap.optional() }).strict();
 export type TeamRules = z.infer<typeof TeamRulesSchema>;
 
-export type RuleSource = 'padrão' | 'projeto' | 'time';
+export const RuleSourceSchema = z.enum(['padrão', 'projeto', 'time']);
+export type RuleSource = z.infer<typeof RuleSourceSchema>;
 
-export interface EffectiveGroup {
-  name: string;
-  paths: string[];
-  source: RuleSource;
-}
+export const EffectiveGroupSchema = z.object({ name: z.string(), paths: z.array(z.string()), source: RuleSourceSchema });
+export type EffectiveGroup = z.infer<typeof EffectiveGroupSchema>;
 
-export interface EffectiveRules {
-  retryCap: number;
-  protected: EffectiveGroup[];
-  testCommands: string[];
-  alarms: { workerSilentMin: number; approvalWaitMin: number };
-  sources: { retryCap: RuleSource; alarms: RuleSource };
-}
+export const EffectiveRulesSchema = z.object({
+  retryCap: z.number().int(),
+  protected: z.array(EffectiveGroupSchema),
+  testCommands: z.array(z.string()),
+  alarms: z.object({ workerSilentMin: z.number().int(), approvalWaitMin: z.number().int() }),
+  sources: z.object({ retryCap: RuleSourceSchema, alarms: RuleSourceSchema }),
+});
+export type EffectiveRules = z.infer<typeof EffectiveRulesSchema>;
 
 /** The group that is always protected: Quadro's own folder. */
 export const QUADRO_GROUP = 'quadro';
@@ -87,23 +85,18 @@ export function resolveRules(project?: RulesFile, team?: TeamRules): EffectiveRu
   };
 }
 
-const norm = (s: string): string => s.replaceAll('\\', '/').replace(/^(\.\/)+/, '').replace(/^\/+/, '').toLowerCase();
+/** The file form of effective rules (what the settings form edits and saves). The `quadro` group is implicit. */
+export function rulesToFile(rules: EffectiveRules): RulesFile {
+  return {
+    version: 1,
+    retryCap: rules.retryCap,
+    protected: rules.protected.filter((g) => g.name !== QUADRO_GROUP).map((g) => ({ name: g.name, paths: [...g.paths] })),
+    ...(rules.testCommands.length > 0 && { testCommands: [...rules.testCommands] }),
+    alarms: { ...rules.alarms },
+  };
+}
 
-/**
- * The first protected group a project-relative path falls in. Path and globs are normalized to `/` and lower case
- * (Node's glob matching is case-sensitive even on Windows, where file names are not).
- */
-export function matchesProtected(relPath: string, groups: readonly Pick<ProtectedGroup, 'name' | 'paths'>[]): { name: string } | undefined {
-  const p = norm(relPath);
-  if (p === '' || p.split('/').includes('..')) return undefined;
-  for (const g of groups) {
-    for (const glob of g.paths) {
-      try {
-        if (posix.matchesGlob(p, norm(glob))) return { name: g.name };
-      } catch {
-        /* a malformed glob matches nothing */
-      }
-    }
-  }
-  return undefined;
+/** The groups of the default rules without the implicit `quadro` one (the base of a detected draft). */
+export function defaultGroups(): ProtectedGroup[] {
+  return DEFAULT_RULES.protected.filter((g) => g.name !== QUADRO_GROUP).map((g) => ({ name: g.name, paths: [...g.paths] }));
 }

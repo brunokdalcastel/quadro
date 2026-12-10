@@ -87,6 +87,17 @@ describe('team templates', () => {
     expect(templateFromTeam(store, pane.id, 'x').lead.briefing).toBe('Organize as OS');
   });
 
+  it('carries the team rules (correction cap) into the template and onto the new team', async () => {
+    const { store, deps, b, lead } = setup();
+    const applied: [string, unknown][] = [];
+    expect(saveTemplate(store, lead.id, 'sem').rules).toBeUndefined();
+    store.settings.set(`team.rules.${lead.id}`, { retryCap: 2 });
+    const t = saveTemplate(store, lead.id, 'com');
+    expect(t.rules).toEqual({ retryCap: 2 });
+    const { pane } = await createFromTemplate({ ...deps, setTeamRules: (id, r) => applied.push([id, r]) }, b.id, t.id);
+    expect(applied).toEqual([[pane.id, { retryCap: 2 }]]);
+  });
+
   it('falls back to the CLI default when a saved model is gone, with a warning', async () => {
     const { store, deps, b, lead } = setup();
     const t = saveTemplate(store, lead.id, 'T');

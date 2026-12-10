@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TeamRulesSchema } from './rules.js';
 import { AgentIdSchema, WorkerRoleSchema } from './types.js';
 
 /** Most templates the user can keep (C4). */
@@ -19,6 +20,8 @@ export const TeamTemplateSchema = z.object({
     title: z.string().min(1).max(200),
     briefing: Briefing.optional(),
   }),
+  /** The team's own rules (correction cap). */
+  rules: TeamRulesSchema.optional(),
   workers: z
     .array(
       z.object({

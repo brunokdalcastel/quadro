@@ -9,6 +9,7 @@ import { useStore } from '../../state/store.js';
 import { STATUS_LABEL, type Dot } from './status.js';
 import type { TeamInfo } from '../../../shared/protocol.js';
 import { TeamLimitControl } from './TeamLimitControl.js';
+import { TeamRulesControl } from './TeamRulesControl.js';
 import { workerRoleLabel } from '../../sidebar/explorerModel.js';
 
 type AgentData = Extract<Pane, { kind: 'agent' }>;
@@ -263,6 +264,7 @@ export function AgentFooter({ pane, busy, team }: { pane: AgentData; busy: boole
         <>
           <span className="ag-foot-sep" />
           <TeamLimitControl pane={pane} info={team.info} onChange={team.reload} />
+          <TeamRulesControl pane={pane} info={team.info} onChange={team.reload} />
         </>
       )}
       <span className="ag-head-spacer" />

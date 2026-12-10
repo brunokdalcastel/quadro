@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { TEAM_TEMPLATES_MAX, TeamTemplateSchema, TemplateNameSchema, type TeamTemplate } from '../../shared/teamTemplates.js';
+import { TeamRulesSchema, type TeamRules } from '../../shared/rules.js';
 import type { Pane } from '../../shared/types.js';
 import { modelProblem, type ModelLister } from '../agents/modelCatalog.js';
+import { teamRulesKey } from '../rules/rulesStore.js';
 import type { SettingsRepo } from '../store/repos/settingsRepo.js';
 import type { Store } from '../store/index.js';
 import { createTeam, leadBriefing, spawnWorkers, teamWorkers, type DuplicateTeamDeps } from './duplicateTeam.js';
@@ -61,9 +63,11 @@ export function templateFromTeam(store: Store, leadPaneId: string, name: string,
   if (lead.config.role !== 'master') throw new TeamTemplateError('BAD_REQUEST', 'o painel não é um líder de time');
   const briefing = leadBriefing(store, lead.id);
   const { agent, model, permissionMode } = lead.config;
+  const rules = TeamRulesSchema.safeParse(store.settings.get<unknown>(teamRulesKey(lead.id)));
   return {
     name,
     createdAt: now,
+    ...(rules.success && Object.keys(rules.data).length > 0 && { rules: rules.data }),
     lead: { agent, permissionMode, title: lead.title, ...(model !== undefined && { model }), ...(briefing !== undefined && { briefing }) },
     workers: teamWorkers(store, lead).map((w) => ({
       agent: w.config.agent,
@@ -120,7 +124,7 @@ async function usableModel(models: ModelLister, who: string, agent: AgentPane['c
  * briefing replayed. No transcript is copied.
  */
 export async function createFromTemplate(
-  deps: DuplicateTeamDeps & { models: ModelLister },
+  deps: DuplicateTeamDeps & { models: ModelLister; setTeamRules?: (leadId: string, rules: TeamRules | null) => void },
   projectId: string,
   templateId: string,
 ): Promise<{ pane: AgentPane; warnings: string[] }> {
@@ -137,6 +141,7 @@ export async function createFromTemplate(
     model: leadModel,
     permissionMode: t.lead.permissionMode,
   });
+  if (t.rules) deps.setTeamRules?.(lead.id, t.rules);
   const own = await spawnWorkers(deps, lead, workers);
   for (const o of own) if (o.roleDowngraded) warnings.push(`${o.title}: o antigravity não roda worker só de leitura; abrindo como implementador`);
   if (own.length < workers.length) warnings.push(`${workers.length - own.length} worker(s) não puderam ser abertos`);

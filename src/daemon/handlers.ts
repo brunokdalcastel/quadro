@@ -15,8 +15,11 @@ import { deletePane } from './panes/deletePane.js';
 import { gitAvailable, headSha, repoRoot } from './git/git.js';
 import { createWorktree, worktreeStatus, WorktreeError } from './git/worktrees.js';
 import { changesFor, ChangesError, revertFile, targetFor, type TurnSnapshots } from './git/changes.js';
-import { TeamLimitError, type TeamLimitGuard } from './orchestration/teamLimits.js';
+import { ZodError } from 'zod';
+import { DEFAULT_RULES } from '../shared/rules.js';
+import { teamOf, TeamLimitError, type TeamLimitGuard } from './orchestration/teamLimits.js';
 import { RetryCapError, type RetryCap } from './orchestration/retryCap.js';
+import type { RulesService } from './rules/rulesStore.js';
 import { arrangeTeams } from './orchestration/layout.js';
 import { tx } from './store/db.js';
 import { createTeam, duplicateTeam, DuplicateTeamError } from './panes/duplicateTeam.js';
@@ -35,7 +38,7 @@ import {
   resumeConversation,
 } from './orchestration/coordinator.js';
 import { readSuggestions, writeSuggestions } from './orchestration/coordinatorTools.js';
-import type { ExplorerPrefs } from '../shared/protocol.js';
+import type { ExplorerPrefs, ProjectRulesResult, TeamInfo } from '../shared/protocol.js';
 import type { SearchIndexer } from './store/searchIndexer.js';
 import type { SlashCommandService } from './agents/slashCommands.js';
 
@@ -57,6 +60,8 @@ export interface HandlerContext {
   guard?: TeamLimitGuard;
   /** Correction cap per worker (0.8). */
   retries?: RetryCap;
+  /** Project and team rules (0.8). */
+  rules?: RulesService;
   /** Backfill of the search index (history from before 0.7). */
   indexer?: SearchIndexer;
   /** Slash commands reported by the agents' CLIs (composer menu). */
@@ -376,23 +381,62 @@ export function registerHandlers(ctx: HandlerContext): void {
       throw e;
     }
   };
+  /** Quota state of the team plus the correction cap in force for its workers. */
+  const teamInfo = (paneId: string): TeamInfo => {
+    const info = teamCall((g) => g.info(paneId));
+    const rules = ctx.rules?.forPane(paneId) ?? DEFAULT_RULES;
+    return { ...info, retryCap: { value: rules.retryCap, source: rules.sources.retryCap } };
+  };
   router.register('team.get', ({ paneId }) => {
     need(store.panes.get(paneId), 'pane');
-    return teamCall((g) => g.info(paneId));
+    return teamInfo(paneId);
   });
   router.register('team.setLimit', ({ paneId, limit }) => {
     need(store.panes.get(paneId), 'pane');
-    return teamCall((g) => {
-      g.setLimit(paneId, limit);
-      return g.info(paneId);
-    });
+    teamCall((g) => g.setLimit(paneId, limit));
+    return teamInfo(paneId);
   });
   router.register('team.release', ({ paneId }) => {
     need(store.panes.get(paneId), 'pane');
-    return teamCall((g) => {
-      g.release(paneId);
-      return g.info(paneId);
+    teamCall((g) => g.release(paneId));
+    return teamInfo(paneId);
+  });
+  const rulesCall = <T>(fn: (r: RulesService) => T): T => {
+    if (!ctx.rules) throw new RpcError('INTERNAL', 'rules are not available');
+    try {
+      return fn(ctx.rules);
+    } catch (e) {
+      if (e instanceof ZodError) throw new RpcError('BAD_REQUEST', e.issues[0]?.message ?? 'regras inválidas');
+      if (e instanceof Error && (e as NodeJS.ErrnoException).code !== undefined) throw new RpcError('INTERNAL', `não foi possível gravar as regras: ${e.message}`);
+      throw new RpcError('BAD_REQUEST', e instanceof Error ? e.message : String(e));
+    }
+  };
+  const rulesResult = (projectId: string): ProjectRulesResult =>
+    rulesCall((r) => {
+      const st = r.forProject(projectId);
+      const draft = r.draft(projectId);
+      return { effective: st.rules, ...(st.file && { file: st.file }), storage: st.storage, git: st.git, ...(st.error !== undefined && { error: st.error }), ...(draft && { draft }) };
     });
+  router.register('team.setRules', ({ paneId, rules }) => {
+    need(store.panes.get(paneId), 'pane');
+    const lead = teamOf(store, paneId);
+    if (!lead) throw new RpcError('BAD_REQUEST', 'o painel não pertence a um time');
+    rulesCall((r) => r.setTeamRules(lead.id, rules));
+    return teamInfo(paneId);
+  });
+  router.register('rules.get', ({ projectId }) => {
+    need(store.projects.get(projectId), 'project');
+    return rulesResult(projectId);
+  });
+  router.register('rules.save', ({ projectId, file }) => {
+    need(store.projects.get(projectId), 'project');
+    rulesCall((r) => r.save(projectId, file));
+    return rulesResult(projectId);
+  });
+  router.register('rules.discardDraft', ({ projectId }) => {
+    need(store.projects.get(projectId), 'project');
+    rulesCall((r) => r.discardDraft(projectId));
+    return rulesResult(projectId);
   });
   const retryCall = <T>(fn: (r: RetryCap) => T): T => {
     if (!ctx.retries) throw new RpcError('INTERNAL', 'correction cap is not available');
@@ -491,7 +535,7 @@ export function registerHandlers(ctx: HandlerContext): void {
     }),
   );
   router.register('team.createFromTemplate', ({ projectId, templateId }) =>
-    templateCall(() => createFromTemplate({ store, router, agents, models: (k) => agents.models(k) }, projectId, templateId)),
+    templateCall(() => createFromTemplate({ store, router, agents, models: (k) => agents.models(k), ...(ctx.rules && { setTeamRules: (id, r) => ctx.rules?.setTeamRules(id, r) }) }, projectId, templateId)),
   );
 
   // ---- Markdown export (C3) ----

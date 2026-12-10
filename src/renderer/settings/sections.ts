@@ -1,6 +1,6 @@
 import type { IconName } from '../components/Icon.js';
 
-export type SettingsSectionId = 'updates';
+export type SettingsSectionId = 'updates' | 'rules';
 
 /** One entry of the settings navigation. New sections are added to `SETTINGS_SECTIONS` only. */
 export interface SettingsSection {
@@ -18,6 +18,13 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     icon: 'download',
     title: 'Atualizações',
     subtitle: 'Novas versões do Quadro, baixadas das releases do repositório pelo GitHub CLI.',
+  },
+  {
+    id: 'rules',
+    label: 'Regras do projeto',
+    icon: 'wrench',
+    title: 'Regras do projeto',
+    subtitle: 'Teto de correções, caminhos protegidos e alarmes do projeto ativo.',
   },
 ];
 
