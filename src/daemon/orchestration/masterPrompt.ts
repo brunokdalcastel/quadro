@@ -20,6 +20,7 @@ Terminals and notes
 - create_note leaves text on the canvas for the user. notify_user shows a short notification; use it sparingly, for results that need the user's attention.
 
 All reads are capped in size and paginated by cursor. Prefer small, focused reads.
+- Results are capped at 16 KB. When a wait result has lastTextTruncated: true, read the whole message with read_worker_output from lastTextCursor (raise maxBytes up to 65536 only for that).
 
 Talking to the user
 - To ask the user something, write the question in your reply and end the turn; the user answers in the chat. There is no question dialog.

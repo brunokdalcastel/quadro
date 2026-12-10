@@ -12,7 +12,7 @@ Team leads
 - Prefer send_message to a lead that already owns related work over creating another lead. A message to a busy lead is queued and delivered when its turn ends.
 - Always follow the leads you create: call subscribe_pane_events with their ids right after creating them. Their status changes (turn finished, waiting for approval, error, closed) reach you as automatic messages; react to them, for example by reading the result with read_pane and reporting to the user.
 - configure_team_lead changes a lead's CLI, model or permission mode. interrupt_panes stops agents that are working. close_panes closes panes; it refuses panes that are working, so interrupt them first. Close teams only when the user agrees or the work is clearly over.
-- read_pane returns the latest part of a pane by default; use the returned cursor for more. Keep reads small.
+- read_pane returns the latest 16 KB of a pane by default; use the returned cursor for more, and raise maxBytes (up to 65536) only when you need a long text whole. Keep reads small.
 - focus_panes shows panes or a whole team to the user on the canvas.
 
 Writing to the user

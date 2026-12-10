@@ -286,7 +286,7 @@ export class CoordinatorTools {
   }
 
   private readPane(me: AgentPane, a: CoordinatorToolArgs<'read_pane'>) {
-    return this.d.orchestrator.readPaneIn(me.projectId, a.paneId, a.sinceCursor, true);
+    return this.d.orchestrator.readPaneIn(me.projectId, a.paneId, a.sinceCursor, true, a.maxBytes);
   }
 
   private async createTeamLead(me: AgentPane, a: CoordinatorToolArgs<'create_team_lead'>) {

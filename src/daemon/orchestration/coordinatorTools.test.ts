@@ -21,6 +21,8 @@ class FakeAgents {
   readonly senders: (MessageFrom | undefined)[] = [];
   readonly switched: { paneId: string; agent: AgentId; model: string | undefined; mode: string | undefined }[] = [];
   readonly interrupted: string[] = [];
+  /** Last message per pane, as AgentManager.state reports it. */
+  readonly lastTexts = new Map<string, string>();
   private readonly listeners = new Set<(paneId: string, e: AgentEvent) => void>();
   catalog: Record<string, string[]> = { claude: ['opus', 'sonnet'], codex: ['gpt-x'], agy: [] };
 
@@ -34,7 +36,7 @@ class FakeAgents {
     return this.status.has(id);
   }
   state(id: string) {
-    return { status: this.status.get(id) ?? 'exited', lastText: '', pendingApprovals: [] };
+    return { status: this.status.get(id) ?? 'exited', lastText: this.lastTexts.get(id) ?? '', pendingApprovals: [] };
   }
   async start(id: string) {
     this.status.set(id, 'idle');
@@ -458,5 +460,85 @@ describe('team quota holds (B3)', () => {
     emit({ type: 'user', text: 'try again' });
     const r2 = (await orchestrator.call('read_worker_output', { paneId: lead.id, role: 'master' }, { workerId: worker.id })) as any;
     expect(r2.quota).toBeUndefined();
+  });
+});
+
+describe('model reads are capped at 16 KB (0.9 E3)', () => {
+  const KB = 1024;
+  const long = (n: number) => 'x'.repeat(n);
+  const bytes = (items: { text: string }[]) => items.reduce((n, it) => n + Buffer.byteLength(it.text), 0);
+
+  function team() {
+    const env = setup();
+    const lead = addPane(env.store, env.projectId, 'master');
+    const worker = addPane(env.store, env.projectId, 'worker', lead.id);
+    const master = { paneId: lead.id, role: 'master' as const };
+    const callM = (name: string, args: Record<string, unknown>) => env.orchestrator.call(name, master, args) as Promise<any>;
+    return { ...env, lead, worker, callM };
+  }
+
+  it('a 40 KB last message comes back as 16 KB with lastTextTruncated and a cursor to read it whole', async () => {
+    const { store, agents, worker, callM } = team();
+    const text = long(40 * KB);
+    store.transcript.append(worker.id, [
+      { kind: 'user', text: 'go' },
+      { kind: 'text', text },
+      { kind: 'turn.end', text },
+    ]);
+    agents.lastTexts.set(worker.id, text);
+    await agents.start(worker.id);
+    const r = await callM('wait_for_worker', { workerId: worker.id, timeoutMs: 0 });
+    expect(Buffer.byteLength(r.lastText)).toBe(16 * KB);
+    expect(r.lastTextTruncated).toBe(true);
+    expect(r.lastTextCursor).toBe(2);
+    const whole = await callM('read_worker_output', { workerId: worker.id, sinceCursor: r.lastTextCursor, maxBytes: 65536 });
+    expect(whole.items).toHaveLength(1);
+    expect(whole.items[0].text).toBe(text);
+  });
+
+  it('a short last message is not flagged', async () => {
+    const { agents, worker, callM } = team();
+    agents.lastTexts.set(worker.id, 'done');
+    await agents.start(worker.id);
+    const r = await callM('wait_for_worker', { workerId: worker.id, timeoutMs: 0 });
+    expect(r.lastText).toBe('done');
+    expect(r.lastTextTruncated).toBeUndefined();
+    expect(r.lastTextCursor).toBeUndefined();
+  });
+
+  it('read_worker_output and read_pane default to 16 KB and accept maxBytes up to 64 KB', async () => {
+    const { store, worker, callM, call } = team();
+    store.transcript.append(worker.id, Array.from({ length: 10 }, (_, i) => ({ kind: 'text', text: `${i}${long(8 * KB)}` })));
+    const small = await callM('read_worker_output', { workerId: worker.id });
+    expect(bytes(small.items)).toBeLessThanOrEqual(16 * KB);
+    expect(small.truncated).toBe(true);
+    const big = await callM('read_worker_output', { workerId: worker.id, maxBytes: 65536 });
+    expect(bytes(big.items)).toBeGreaterThan(48 * KB);
+    expect(bytes(big.items)).toBeLessThanOrEqual(64 * KB);
+
+    const pane = await callM('read_pane', { paneId: worker.id });
+    expect(bytes(pane.items)).toBeLessThanOrEqual(16 * KB);
+    // The coordinator reads the latest part: the newest item is there, within 16 KB.
+    const tail = await call('read_pane', { paneId: worker.id });
+    expect(bytes(tail.items)).toBeLessThanOrEqual(16 * KB);
+    expect(tail.items.at(-1).text.startsWith('9')).toBe(true);
+    const tailBig = await call('read_pane', { paneId: worker.id, maxBytes: 65536 });
+    expect(tailBig.items.length).toBeGreaterThan(tail.items.length);
+  });
+
+  it('a note is capped too and says so', async () => {
+    const { store, projectId, callM } = team();
+    const note = store.panes.create({ projectId, kind: 'note', title: 'n', rect: { x: 0, y: 0, w: 300, h: 200 }, config: {} });
+    store.notes.save(note.id, long(20 * KB), 1);
+    const r = await callM('read_pane', { paneId: note.id });
+    expect(Buffer.byteLength(r.text)).toBe(16 * KB);
+    expect(r.truncated).toBe(true);
+  });
+
+  it('maxBytes outside 1 KB..64 KB is refused by the schema', async () => {
+    const { worker, callM, call } = team();
+    expect(await code(callM('read_worker_output', { workerId: worker.id, maxBytes: 65537 }))).toBe('BAD_REQUEST');
+    expect(await code(callM('read_pane', { paneId: worker.id, maxBytes: 100 }))).toBe('BAD_REQUEST');
+    expect(await code(call('read_pane', { paneId: worker.id, maxBytes: 1_000_000 }))).toBe('BAD_REQUEST');
   });
 });

@@ -1,11 +1,18 @@
 import { z } from 'zod';
-import { WAIT_MAX_MS } from './limits.js';
+import { MODEL_READ_CAP_BYTES, READ_CAP_BYTES, WAIT_MAX_MS } from './limits.js';
 import { WorkerRoleSchema } from './types.js';
 
 /** Schemas of the `quadro` MCP tools. Shared by the MCP server (registration) and the daemon (validation). */
 
 const PaneRef = z.string().min(1).max(100).describe('Pane id, or the pane number shown on the canvas');
 const Cursor = z.number().int().min(0).optional().describe('Cursor returned by the previous read; omit to start from the beginning');
+const MaxBytes = z
+  .number()
+  .int()
+  .min(1024)
+  .max(READ_CAP_BYTES)
+  .optional()
+  .describe(`Size cap of this read in bytes (default ${MODEL_READ_CAP_BYTES}, max ${READ_CAP_BYTES}). Raise it only when you need a long text whole.`);
 const TimeoutMs = z.number().int().min(0).max(WAIT_MAX_MS).default(120_000).describe(`Maximum wait in milliseconds (max ${WAIT_MAX_MS})`);
 
 export const AgentArg = z.enum(['claude', 'codex', 'antigravity', 'agy']);
@@ -14,7 +21,7 @@ export const REGEX_MAX_LENGTH = 200;
 
 export const ToolSchemas = {
   list_panes: z.object({}),
-  read_pane: z.object({ paneId: PaneRef, sinceCursor: Cursor }),
+  read_pane: z.object({ paneId: PaneRef, sinceCursor: Cursor, maxBytes: MaxBytes }),
   spawn_worker: z.object({
     agent: AgentArg.describe('Which agent CLI runs the worker'),
     prompt: z.string().min(1).max(64 * 1024).describe('First instruction for the worker'),
@@ -33,7 +40,7 @@ export const ToolSchemas = {
   send_to_worker: z.object({ workerId: PaneRef, message: z.string().min(1).max(64 * 1024) }),
   wait_for_worker: z.object({ workerId: PaneRef, timeoutMs: TimeoutMs }),
   wait_for_any: z.object({ ids: z.array(PaneRef).min(1).max(20), timeoutMs: TimeoutMs }),
-  read_worker_output: z.object({ workerId: PaneRef, sinceCursor: Cursor }),
+  read_worker_output: z.object({ workerId: PaneRef, sinceCursor: Cursor, maxBytes: MaxBytes }),
   list_workers: z.object({}),
   interrupt_worker: z.object({ workerId: PaneRef }),
   close_worker: z.object({ workerId: PaneRef }),
@@ -73,12 +80,12 @@ export const LONG_TOOLS: ReadonlySet<string> = new Set(['wait_for_worker', 'wait
 
 export const ToolDescriptions: Record<ToolName, string> = {
   list_panes: 'List every pane of the project (agents, terminals, notes) with id, number, kind, title and status.',
-  read_pane: 'Read a pane: note body, terminal screen text, or a summarized agent transcript. Output is capped; use the returned cursor to continue.',
+  read_pane: 'Read a pane: note body, terminal screen text, or a summarized agent transcript. Output is capped at 16 KB by default (maxBytes up to 64 KB); use the returned cursor to continue.',
   spawn_worker: 'Create a worker agent next to you and give it its first instruction. Returns immediately; use wait_for_worker or wait_for_any for the result.',
   send_to_worker: 'Send a follow-up message to one of your workers. Fails with BUSY while the worker is still working.',
-  wait_for_worker: 'Block until a worker finishes its current turn (or the timeout passes). Returns its status and last message.',
+  wait_for_worker: 'Block until a worker finishes its current turn (or the timeout passes). Returns its status and last message (capped at 16 KB; lastTextTruncated says it was cut).',
   wait_for_any: 'Block until the first of several workers finishes its turn (or the timeout passes). Prefer this over polling.',
-  read_worker_output: 'Read a worker transcript from a cursor. Output is capped; call again with nextCursor to continue.',
+  read_worker_output: 'Read a worker transcript from a cursor. Output is capped at 16 KB by default (maxBytes up to 64 KB); call again with nextCursor to continue.',
   list_workers: 'List your workers with their current status.',
   interrupt_worker: 'Interrupt the turn a worker is running.',
   close_worker: 'Stop a worker and remove its pane. An isolated worker whose worktree has uncommitted changes keeps its folder and branch (the result says kept).',
@@ -102,7 +109,8 @@ export const CoordinatorToolSchemas = {
   list_panes: z.object({}),
   read_pane: z.object({
     paneId: PaneRef,
-    sinceCursor: Cursor.describe('Cursor returned by the previous read; omit to read the latest 64 KB'),
+    sinceCursor: Cursor.describe('Cursor returned by the previous read; omit to read the latest 16 KB'),
+    maxBytes: MaxBytes,
   }),
   create_team_lead: z.object({
     prompt: z.string().min(1).max(64 * 1024).describe('First message to the new team lead: a self-contained task'),
@@ -161,7 +169,7 @@ export function isCoordinatorToolName(name: string): name is CoordinatorToolName
 export const CoordinatorToolDescriptions: Record<CoordinatorToolName, string> = {
   list_teams: 'List the team leads of the project with CLI, model, permission mode, status, title, pane number, last activity and their team (workers, terminals, notes).',
   list_panes: 'List every visible pane of the project (number, kind, title, status, owner).',
-  read_pane: 'Read a pane: agent transcript, terminal text or note. Without a cursor it returns the latest 64 KB; pass nextCursor to continue.',
+  read_pane: 'Read a pane: agent transcript, terminal text or note. Without a cursor it returns the latest 16 KB (maxBytes up to 64 KB); pass nextCursor to continue.',
   create_team_lead: 'Create a team lead on the canvas and send it its first message. The CLI and model are checked before anything is created. Returns the pane number and whether the message was delivered.',
   send_message: 'Send a message to a team lead. If it is working, the message is queued and delivered when its turn ends (queued:true).',
   configure_team_lead: 'Change the CLI, model or permission mode of a team lead. If it is working, the change applies when its turn ends.',

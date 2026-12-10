@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
-import { READ_CAP_BYTES, WAIT_MAX_MS } from '../../shared/limits.js';
+import { MODEL_READ_CAP_BYTES, WAIT_MAX_MS } from '../../shared/limits.js';
 import { isToolName, REGEX_MAX_LENGTH, ToolSchemas, type ToolArgs, type ToolName } from '../../shared/mcpSchemas.js';
 import type { AgentEvent, AgentId, Pane, Worktree } from '../../shared/types.js';
 import { createWorktree, isInsideWorktreeHome, removeWorktree, WorktreeError } from '../git/worktrees.js';
@@ -244,8 +244,8 @@ export class Orchestrator {
     };
   }
 
-  /** Cursor from which the transcript's last items fit in READ_CAP_BYTES. */
-  private tailCursor(paneId: string): number {
+  /** Cursor from which the transcript's last items fit in `cap` bytes. */
+  private tailCursor(paneId: string, cap: number): number {
     let used = 0;
     let before: number | undefined;
     let cursor = 0;
@@ -255,7 +255,7 @@ export class Orchestrator {
       for (let i = page.length - 1; i >= 0; i--) {
         const it = page[i] as (typeof page)[number];
         used += Buffer.byteLength(it.text) + ITEM_OVERHEAD;
-        if (used > READ_CAP_BYTES) return i === page.length - 1 && before === undefined ? it.seq - 1 : it.seq;
+        if (used > cap) return i === page.length - 1 && before === undefined ? it.seq - 1 : it.seq;
         cursor = it.seq - 1;
       }
       if (page.length < TRANSCRIPT_PAGE) return 0;
@@ -263,12 +263,19 @@ export class Orchestrator {
     }
   }
 
+  /** Cursor right before the item holding the agent's last message (the turn end carries it whole), to read just that. */
+  private lastTextCursor(paneId: string): number {
+    const page = this.d.store.transcript.listBefore(paneId, undefined, TRANSCRIPT_PAGE);
+    const it = page.findLast((i) => i.kind === 'turn.end') ?? page.findLast((i) => i.kind === 'text');
+    return it ? it.seq - 1 : 0;
+  }
+
   private latestSeq(paneId: string): number {
     return this.d.store.transcript.listBefore(paneId, undefined, 1).at(-1)?.seq ?? 0;
   }
 
-  /** Transcript items after `sinceCursor`, bounded by READ_CAP_BYTES. */
-  private readTranscript(paneId: string, sinceCursor: number) {
+  /** Transcript items after `sinceCursor`, bounded by `cap` bytes. */
+  private readTranscript(paneId: string, sinceCursor: number, cap: number) {
     const items: { seq: number; kind: string; text: string }[] = [];
     let used = 0;
     let cursor = sinceCursor;
@@ -277,7 +284,7 @@ export class Orchestrator {
       const page = this.d.store.transcript.list(paneId, cursor, TRANSCRIPT_PAGE);
       if (page.length === 0) break;
       for (const it of page) {
-        const room = READ_CAP_BYTES - used - ITEM_OVERHEAD;
+        const room = cap - used - ITEM_OVERHEAD;
         if (room <= 0 && items.length > 0) {
           truncated = true;
           break outer;
@@ -295,13 +302,16 @@ export class Orchestrator {
   private workerResult(paneId: string, outcome: WaitOutcome) {
     if (outcome === 'done') this.d.waits.consume(paneId);
     const st = this.d.agents.state(paneId);
+    const lastText = capText(st.lastText, MODEL_READ_CAP_BYTES);
+    const cut = lastText.length < st.lastText.length;
     const commands = this.d.commands?.lastTurn(paneId);
     const turnStart = this.d.commands?.turnStart(paneId);
     const edits = turnStart === undefined ? [] : (this.d.flags?.since(paneId, turnStart) ?? []).map((f) => ({ rule: f.rule, paths: f.paths }));
     return {
       workerId: paneId,
       status: st.status,
-      lastText: capText(st.lastText, READ_CAP_BYTES),
+      lastText,
+      ...(cut && { lastTextTruncated: true, lastTextCursor: this.lastTextCursor(paneId) }),
       cursor: this.latestSeq(paneId),
       ...(commands && { commands: commands.map((c) => ({ command: c.command, ok: c.ok, ...(c.exitCode !== undefined && { exitCode: c.exitCode }), durationMs: c.durationMs, tail: c.tail })) }),
       ...(edits.length > 0 && { protectedEdits: edits }),
@@ -338,28 +348,31 @@ export class Orchestrator {
   }
 
   private readPane(caller: Caller, a: ToolArgs<'read_pane'>) {
-    return this.readPaneIn(this.master(caller).projectId, a.paneId, a.sinceCursor);
+    return this.readPaneIn(this.master(caller).projectId, a.paneId, a.sinceCursor, false, a.maxBytes);
   }
 
   /**
-   * Reads a visible pane of a project. With `fromTail`, a missing cursor means "the latest READ_CAP_BYTES"
+   * Reads a visible pane of a project, at most `cap` bytes (MODEL_READ_CAP_BYTES unless the model asked for more).
+   * With `fromTail`, a missing cursor means "the latest `cap` bytes"
    * instead of "from the beginning" (the coordinator wants the recent part).
    */
-  async readPaneIn(projectId: string, ref: string, sinceCursor: number | undefined, fromTail = false) {
+  async readPaneIn(projectId: string, ref: string, sinceCursor: number | undefined, fromTail = false, cap: number = MODEL_READ_CAP_BYTES) {
     const p = this.resolve(projectId, ref);
-    const a = { sinceCursor: sinceCursor ?? (fromTail && p.kind === 'agent' ? this.tailCursor(p.id) : undefined) };
+    const a = { sinceCursor: sinceCursor ?? (fromTail && p.kind === 'agent' ? this.tailCursor(p.id, cap) : undefined) };
     switch (p.kind) {
       case 'note':
-        return { kind: 'note', text: capText(this.d.store.notes.get(p.id).body, READ_CAP_BYTES) };
+        const body = this.d.store.notes.get(p.id).body;
+        const text = capText(body, cap);
+        return { kind: 'note', text, ...(text.length < body.length && { truncated: true }) };
       case 'label':
         return { kind: 'label', text: p.title };
       case 'terminal': {
-        const r = await this.d.pty.readLines(p.id, a.sinceCursor);
+        const r = await this.d.pty.readLines(p.id, a.sinceCursor, cap);
         if (!r) return { kind: 'terminal', text: '', nextCursor: 0, truncated: false, running: false };
         return { kind: 'terminal', text: r.text, nextCursor: r.nextLine, truncated: r.truncated, running: this.d.pty.isAlive(p.id) };
       }
       case 'agent': {
-        const t = this.readTranscript(p.id, a.sinceCursor ?? 0);
+        const t = this.readTranscript(p.id, a.sinceCursor ?? 0, cap);
         return { kind: 'agent', status: this.d.agents.state(p.id).status, ...t };
       }
     }
@@ -467,7 +480,7 @@ export class Orchestrator {
 
   private readWorkerOutput(caller: Caller, a: ToolArgs<'read_worker_output'>) {
     const w = this.owned(caller, a.workerId, 'agent');
-    const t = this.readTranscript(w.id, a.sinceCursor ?? 0);
+    const t = this.readTranscript(w.id, a.sinceCursor ?? 0, a.maxBytes ?? MODEL_READ_CAP_BYTES);
     if (!t.truncated) this.d.waits.consume(w.id);
     return { workerId: w.id, status: this.d.agents.state(w.id).status, ...worktreeInfo(w), ...this.quotaInfo(w.id), ...t };
   }

@@ -145,8 +145,8 @@ Base: Claude Code 2.1.341, Codex 0.170.0. Pasta descartável no scratchpad, `--m
 - `orchestrator`/`coordinatorTools`: texto de 40 KB → 16 KB + `lastTextTruncated`; `maxBytes: 65536` devolve até 64 KB; `maxBytes` acima do teto é recusado pelo esquema.
 
 ### Verificação Fase 4
-- [ ] `npm test` e `npm run test:int` verdes.
-- [ ] E2E sem regressão.
+- [x] `npm test` e `npm run test:int` verdes.
+- [ ] E2E sem regressão. *Não rodado: o Quadro instalado estava aberto.*
 
 ## Fase 5: Medidor de contexto por painel (E4) e release 0.9.0
 
