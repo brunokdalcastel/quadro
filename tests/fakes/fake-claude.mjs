@@ -191,6 +191,15 @@ async function turn(msg) {
     const final = `Contexto do fake: ${lean ? 'enxuto' : 'completo'}`;
     textBlocks(final);
     result({ result: final });
+  } else if (mode === 'context') {
+    // Context meter (0.9): 150 000 of a 200 000-token window = 75% (above the 70% hint).
+    init();
+    const usage = { input_tokens: 1000, cache_read_input_tokens: 140_000, cache_creation_input_tokens: 9000, output_tokens: 10 };
+    out({ type: 'assistant', message: { id: 'msg_c', role: 'assistant', content: [{ type: 'text', text: 'Contexto cheio.' }], usage } });
+    result({
+      result: 'Contexto cheio.',
+      modelUsage: { 'fake-model': { inputTokens: 1000, cacheReadInputTokens: 140_000, cacheCreationInputTokens: 9000, contextWindow: 200_000 } },
+    });
   } else if (mode === 'slow') {
     init();
     out({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } });

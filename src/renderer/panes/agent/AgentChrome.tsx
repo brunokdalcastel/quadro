@@ -12,6 +12,7 @@ import { TeamLimitControl } from './TeamLimitControl.js';
 import { TeamRulesControl } from './TeamRulesControl.js';
 import { workerRoleLabel } from '../../sidebar/explorerModel.js';
 import { ContextSelect } from './ContextSelect.js';
+import { ContextMeter, type ContextFill } from './ContextMeter.js';
 
 type AgentData = Extract<Pane, { kind: 'agent' }>;
 
@@ -26,6 +27,8 @@ interface HeaderProps {
   frame: FrameControls;
   busy: boolean;
   canRestart: boolean;
+  /** Context fill of the current conversation (0.9). */
+  context?: ContextFill | undefined;
   onInterrupt(): void;
   onRestart(): void;
   /** The conversation was cleared: the pane reloads an empty transcript. */
@@ -33,7 +36,7 @@ interface HeaderProps {
 }
 
 /** One-line header that also drags the pane: icon, title, role, status and actions. */
-export function AgentHeader({ pane, status, dot, frame, busy, canRestart, onInterrupt, onRestart, onCleared }: HeaderProps) {
+export function AgentHeader({ pane, status, dot, frame, busy, canRestart, context, onInterrupt, onRestart, onCleared }: HeaderProps) {
   const renamePane = useStore((s) => s.renamePane);
   const setSwitchPaneId = useStore((s) => s.setSwitchPaneId);
   const exportConversation = useStore((s) => s.exportConversation);
@@ -101,6 +104,7 @@ export function AgentHeader({ pane, status, dot, frame, busy, canRestart, onInte
         </span>
       )}
       <span className={`ag-chip ag-chip-status ${dot}`}>{STATUS_LABEL[status]}</span>
+      <ContextMeter context={context} />
       <span className="ag-head-spacer" />
       <div className="ag-head-actions" onPointerDown={stop}>
         <button className="ag-icon-btn" title={frame.maximized ? 'Restaurar (Esc)' : 'Maximizar'} onClick={frame.toggleMaximize}>

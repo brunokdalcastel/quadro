@@ -81,8 +81,11 @@ describe('CLI usage mappers', () => {
     const evs = mapCodexNotification('account/rateLimits/updated', { rateLimits: { primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: null }, secondary: null, planType: 'pro' } }, newCodexState());
     expect(evs).toEqual([{ type: 'usage', kind: 'quota', windows: [{ id: 'primary', label: '5 h', used: 0.3 }], plan: 'pro' }]);
   });
-  it('agy: usage_update becomes a context usage event', () => {
+  it('agy: usage_update becomes a context usage event and the pane context event', () => {
     const evs = mapAgyUpdate({ sessionUpdate: 'usage_update', used: 50, size: 200 } as never, newAgyState());
-    expect(evs).toEqual([{ type: 'usage', kind: 'context', windows: [{ id: 'context', label: 'contexto', used: 0.25 }] }]);
+    expect(evs).toEqual([
+      { type: 'usage', kind: 'context', windows: [{ id: 'context', label: 'contexto', used: 0.25 }] },
+      { type: 'context', used: 50, size: 200 },
+    ]);
   });
 });

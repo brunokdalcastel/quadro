@@ -203,6 +203,25 @@ describe('claude harness with fake-claude', () => {
     expect(lastArgs).toBe(before);
   }, 60_000);
 
+  it('context meter: keeps the last fill with its window, drops it when the session is cleared (0.9)', async () => {
+    mode = 'simple';
+    const paneId = newAgentPane();
+    await agents.start(paneId);
+    await agents.send(paneId, '[fake:context] encha');
+    await waitFor(() => turnEnds(paneId)[0], 20_000, 'turn.end');
+    const ctx = evOf(paneId, 'context');
+    expect(ctx[0]).toEqual({ type: 'context', used: 150_000 });
+    expect(ctx.at(-1)).toEqual({ type: 'context', used: 150_000, size: 200_000 });
+    expect(agents.state(paneId).context).toEqual({ used: 150_000, size: 200_000 });
+    expect(agents.transcript(paneId, undefined, 50).items.some((i) => i.kind === 'context')).toBe(false);
+
+    await agents.stop(paneId);
+    const pane = store.panes.get(paneId) as Extract<Pane, { kind: 'agent' }>;
+    const { sessionId: _s, ...config } = pane.config;
+    store.panes.update(paneId, { config });
+    expect(agents.state(paneId).context).toBeUndefined();
+  });
+
   it('rejects send when the agent is not running', async () => {
     const paneId = newAgentPane();
     await expect(agents.send(paneId, 'hi')).rejects.toThrow(/not running/);

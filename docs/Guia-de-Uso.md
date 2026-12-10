@@ -211,6 +211,18 @@ O Quadro aplica estas regras no daemon e nos flags dos CLIs, não só no prompt.
 - **Alarmes.** Aviso (e linha do tempo) quando um worker fica 10 min `working` sem nenhuma saída, ou quando uma aprovação espera 15 min. Um aviso por ocorrência; um evento novo rearma.
 - **Arquivo `.quadro/regras.json`.** Regras do projeto (`retryCap`, `protected`, `testCommands`, `alarms`); o time pode ajustar por cima em Configurações › Regras. O Quadro só grava o arquivo quando você clica em **Gravar**.
 
+## 10c. Contexto enxuto e medidor (0.9)
+
+Cada agente carrega, além da conversa, as skills, os MCPs e os comandos que você instalou no CLI. Num worker isso quase nunca é útil e ocupa espaço da janela de contexto.
+
+- **Perfil do painel.** No rodapé, o seletor **Contexto** escolhe entre *completo* (tudo o que o CLI carrega) e *enxuto* (sem as skills e sem os MCPs do usuário; o MCP do Quadro e os hooks continuam). Trocar reinicia o agente e retoma a mesma conversa. Enquanto o agente trabalha, o seletor fica bloqueado.
+- **Padrões.** Workers começam enxutos; líder, Coordenador e agente solo começam completos. O líder pode abrir um worker completo (`spawn_worker` com `fullContext`), por exemplo quando o worker precisa de uma skill.
+- **Onde faz diferença.** No Claude o enxuto corta cerca de 40% dos tokens da primeira requisição. No Codex não muda os tokens (o Codex não põe as ferramentas MCP no prompt), só evita subir os processos MCP. No Antigravity não tem efeito.
+- **Selo e menu `/`.** Painel enxuto mostra o selo *enxuto* no cabeçalho, e o menu `/` explica que não há skills (troque para completo para usá-las).
+- **Medidor.** O cabeçalho do painel (e o rodapé do Coordenador) mostra **Contexto N%**: quanto da janela do modelo a conversa já ocupa. Cinza até 69%, âmbar de 70% a 89%, vermelho a partir de 90%. Passe o mouse para ver os tokens exatos. Antes da primeira resposta, ou se o CLI não informa o tamanho da janela, aparece só o número de tokens ("52 mil tokens").
+- **Dica.** Ao passar de 70%, aparece uma vez por conversa a dica "Limpar conversa libera espaço" (no Coordenador, "Nova conversa"). Feche no ×. O Quadro nunca limpa nem compacta a conversa sozinho.
+- **Leituras menores.** Quando um agente lê outro painel pelo MCP (`read_pane`, `read_worker_output`, o texto final dos `wait_*`), recebe no máximo 16 KB por vez, com um cursor para continuar. A interface continua mostrando tudo.
+
 ## 11. Exportar conversas e modelos de time
 
 ### Exportar em Markdown

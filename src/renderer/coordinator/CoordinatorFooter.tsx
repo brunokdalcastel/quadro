@@ -7,6 +7,7 @@ import { useStore } from '../state/store.js';
 import type { TeamInfo } from '../../shared/protocol.js';
 import { TeamLimitControl } from '../panes/agent/TeamLimitControl.js';
 import { ContextSelect } from '../panes/agent/ContextSelect.js';
+import { ContextMeter, type ContextFill } from '../panes/agent/ContextMeter.js';
 
 type AgentData = Extract<Pane, { kind: 'agent' }>;
 const IDS: AgentId[] = ['claude', 'codex', 'antigravity'];
@@ -14,7 +15,17 @@ const KIND_OF: Record<AgentId, 'claude' | 'codex' | 'agy'> = { claude: 'claude',
 const SEP = '\u0000';
 
 /** CLI + model (one list, grouped by CLI) and permission mode of the coordinator; both go through agent.switch. */
-export function CoordinatorFooter({ pane, busy, team }: { pane: AgentData; busy: boolean; team?: { info: TeamInfo | undefined; reload: () => void } }) {
+export function CoordinatorFooter({
+  pane,
+  busy,
+  team,
+  context,
+}: {
+  pane: AgentData;
+  busy: boolean;
+  team?: { info: TeamInfo | undefined; reload: () => void };
+  context?: ContextFill | undefined;
+}) {
   const setError = useStore((s) => s.setError);
   const [catalog, setCatalog] = useState<Partial<Record<AgentId, string[]>>>({});
   const [found, setFound] = useState<Set<AgentId> | undefined>();
@@ -103,6 +114,12 @@ export function CoordinatorFooter({ pane, busy, team }: { pane: AgentData; busy:
         <>
           <span className="ag-foot-sep" />
           <TeamLimitControl pane={pane} info={team.info} onChange={team.reload} />
+        </>
+      )}
+      {context && (
+        <>
+          <span className="ag-head-spacer" />
+          <ContextMeter context={context} />
         </>
       )}
     </div>

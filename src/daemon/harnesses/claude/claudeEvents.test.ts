@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AgentEvent } from '../types.js';
-import { mapClaudeLine, newClaudeState, parseClaudeExitCode } from './claudeEvents.js';
+import { claudeContextUsed, claudeContextWindow, mapClaudeLine, newClaudeState, parseClaudeExitCode } from './claudeEvents.js';
 
 const dir = resolve(import.meta.dirname, '..', '..', '..', '..', 'tests', 'fixtures', 'claude');
 
@@ -45,6 +45,49 @@ describe('mapClaudeLine with real fixtures', () => {
     expect(types(evs)).toContain('error');
     expect(evs.find((e) => e.type === 'turn.end')).toMatchObject({ reason: 'error' });
     expect(evs.at(-1)).toEqual({ type: 'status', status: 'idle' });
+  });
+});
+
+describe('context meter (0.9)', () => {
+  it('real fixture: context = input + cache read + cache write of the assistant message, once per change', () => {
+    const ctx = run('simple').filter((e) => e.type === 'context');
+    expect(ctx[0]).toEqual({ type: 'context', used: 2 + 20603 + 17140 });
+    expect(ctx).toHaveLength(1);
+  });
+
+  it('result adds the window of the main model and repeats the last fill', () => {
+    const s = newClaudeState();
+    const usage = { input_tokens: 10, cache_read_input_tokens: 50_000, cache_creation_input_tokens: 2_000, output_tokens: 7 };
+    expect(mapClaudeLine({ type: 'assistant', message: { content: [], usage } }, s)).toEqual([{ type: 'context', used: 52_010 }]);
+    const evs = mapClaudeLine(
+      {
+        type: 'result',
+        subtype: 'success',
+        result: 'ok',
+        modelUsage: {
+          'claude-haiku-5-5': { inputTokens: 300, cacheReadInputTokens: 0, contextWindow: 200_000 },
+          'claude-opus-5-5': { inputTokens: 10, cacheReadInputTokens: 50_000, cacheCreationInputTokens: 2_000, contextWindow: 1_000_000 },
+        },
+      },
+      s,
+    );
+    expect(evs[0]).toEqual({ type: 'context', used: 52_010, size: 1_000_000 });
+  });
+
+  it('ignores subagent requests and messages without usage', () => {
+    const s = newClaudeState();
+    const usage = { input_tokens: 99_000 };
+    expect(mapClaudeLine({ type: 'assistant', parent_tool_use_id: 'toolu_1', message: { content: [], usage } }, s)).toEqual([]);
+    expect(mapClaudeLine({ type: 'assistant', message: { content: [] } }, s)).toEqual([]);
+    expect(mapClaudeLine({ type: 'result', subtype: 'success', result: '', modelUsage: { m: { contextWindow: 1 } } }, s).some((e) => e.type === 'context')).toBe(false);
+  });
+
+  it('helpers reject malformed input', () => {
+    expect(claudeContextUsed(undefined)).toBeUndefined();
+    expect(claudeContextUsed({ input_tokens: 0 })).toBeUndefined();
+    expect(claudeContextUsed({ input_tokens: 'x', cache_read_input_tokens: 5 })).toBe(5);
+    expect(claudeContextWindow(null)).toBeUndefined();
+    expect(claudeContextWindow({ m: { inputTokens: 5 } })).toBeUndefined();
   });
 });
 

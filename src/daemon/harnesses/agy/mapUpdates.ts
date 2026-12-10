@@ -115,8 +115,14 @@ export function mapAgyUpdate(update: SessionUpdate, state: AgyState): AgentEvent
     case 'usage_update':
       state.usage = { used: update.used, size: update.size };
       {
+        const out: AgentEvent[] = [];
         const w = contextWindow(update.used, update.size);
-        return w ? [{ type: 'usage', kind: 'context', windows: [w] }] : [];
+        if (w) out.push({ type: 'usage', kind: 'context', windows: [w] });
+        if (Number.isFinite(update.used) && update.used >= 0) {
+          const size = Number.isFinite(update.size) && update.size > 0 ? Math.round(update.size) : undefined;
+          out.push({ type: 'context', used: Math.round(update.used), ...(size !== undefined && { size }) });
+        }
+        return out;
       }
     default:
       return [];

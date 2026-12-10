@@ -17,12 +17,36 @@ export interface ClaudeState {
   terminalCommands?: string[];
   /** Ids of `Bash` tool calls still open: only their results carry an exit code. */
   bashIds: Set<string>;
+  /** Tokens of the last main-thread request (input + cache read + cache write): the context in use. */
+  contextUsed?: number;
 }
 export const newClaudeState = (): ClaudeState => ({ textSeq: 0, openText: [], bashIds: new Set() });
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+
+/** Context the request filled: fresh input plus what came from and went to the prompt cache. */
+export function claudeContextUsed(usage: unknown): number | undefined {
+  if (!isObj(usage)) return undefined;
+  const used = num(usage['input_tokens']) + num(usage['cache_read_input_tokens']) + num(usage['cache_creation_input_tokens']);
+  return used > 0 ? Math.round(used) : undefined;
+}
+
+/** Context window of the turn's main model (`result.modelUsage`): the model that read the most input tokens. */
+export function claudeContextWindow(modelUsage: unknown): number | undefined {
+  if (!isObj(modelUsage)) return undefined;
+  let best: { input: number; window: number } | undefined;
+  for (const m of Object.values(modelUsage)) {
+    if (!isObj(m)) continue;
+    const window = num(m['contextWindow']);
+    if (window === 0) continue;
+    const input = num(m['inputTokens']) + num(m['cacheReadInputTokens']) + num(m['cacheCreationInputTokens']);
+    if (!best || input > best.input) best = { input, window: Math.round(window) };
+  }
+  return best?.window;
+}
 
 function cap(s: string): string {
   return s.length > TOOL_OUTPUT_CAP ? `${s.slice(0, TOOL_OUTPUT_CAP)}...` : s;
@@ -146,6 +170,12 @@ export function mapClaudeLine(obj: unknown, state: ClaudeState, now: number = Da
   if (type === 'assistant') {
     const message = obj['message'];
     const content = isObj(message) ? message['content'] : undefined;
+    // Subagent (Task) requests have their own context; only the pane's main thread counts.
+    const used = obj['parent_tool_use_id'] ? undefined : claudeContextUsed(isObj(message) ? message['usage'] : undefined);
+    if (used !== undefined && used !== state.contextUsed) {
+      state.contextUsed = used;
+      out.push({ type: 'context', used });
+    }
     if (!Array.isArray(content)) return out;
     for (const block of content) {
       if (!isObj(block)) continue;
@@ -210,6 +240,8 @@ export function mapClaudeLine(obj: unknown, state: ClaudeState, now: number = Da
       const q = classifyQuotaError({ agent: 'claude', message, ...(state.windows && { recentWindows: state.windows }), ...(state.windowsAt !== undefined && { windowsAt: state.windowsAt }), now });
       out.push({ type: 'error', message, ...(q.quota && { reason: 'quota' as const, ...(q.resetsAt !== undefined && { resetsAt: q.resetsAt }) }) });
     }
+    const size = claudeContextWindow(obj['modelUsage']);
+    if (size !== undefined && state.contextUsed !== undefined) out.push({ type: 'context', used: state.contextUsed, size });
     out.push({ type: 'turn.end', reason, lastText, ...(obj['usage'] !== undefined && { usage: obj['usage'] }) });
     out.push({ type: 'status', status: 'idle' });
     return out;

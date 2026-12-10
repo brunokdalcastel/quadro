@@ -436,7 +436,34 @@ try {
     await cdp.waitFor(`!document.querySelector('.pane-agent [data-testid="lean-chip"]')`, 15_000, 'chip gone');
   });
 
-  await scenario('13. daemon.shutdown e nenhum processo do e2e fica vivo', async () => {
+  await scenario('13. medidor de contexto: o evento do CLI muda o cabeçalho, a dica aparece uma vez e Limpar conversa zera', async () => {
+    const input = '.pane-agent [data-testid="composer-input"]';
+    const meter = `document.querySelector('.pane-agent [data-testid="context-meter"]')`;
+    const hint = `document.querySelector('.pane-agent [data-testid="context-hint"]')`;
+    await cdp.waitFor(`!!document.querySelector('${input}:not([disabled])')`, 20_000, 'agent idle');
+    await cdp.type(input, 'encha o contexto [fake:context]');
+    await cdp.click('.pane-agent [data-testid="composer-send"]');
+    await cdp.waitFor(`${meter}?.textContent === 'Contexto 75%' && ${meter}.dataset.level === 'warn'`, 20_000, 'meter at 75% (amber)');
+    if (!(await cdp.evaluate(`${meter}.title.includes('150.000 / 200.000')`))) throw new Error('meter title without used / size');
+    await cdp.waitFor(`${hint}?.textContent.includes('Limpar conversa libera espaço')`, 5_000, 'hint shown');
+    await shot('context-meter');
+    await cdp.click('.pane-agent [data-testid="context-hint-close"]');
+    await cdp.waitFor(`!${hint}`, 5_000, 'hint closed');
+    await cdp.waitFor(`!!document.querySelector('${input}:not([disabled])')`, 20_000, 'agent idle again');
+    await cdp.type(input, 'de novo [fake:context]');
+    await cdp.click('.pane-agent [data-testid="composer-send"]');
+    await cdp.waitFor(`(${transcriptText}.match(/Contexto cheio\./g) ?? []).length === 2`, 20_000, 'second reply');
+    if (await cdp.evaluate(`!!${hint}`)) throw new Error('hint came back in the same conversation');
+    await cdp.click('.pane-agent [data-testid="clear-conversation"]');
+    await cdp.click('[data-testid="clear-confirm-yes"]');
+    await cdp.waitFor(`!${meter} && !${hint}`, 15_000, 'meter gone after clearing');
+    await cdp.waitFor(`!!document.querySelector('${input}:not([disabled])')`, 20_000, 'fresh agent ready');
+    await cdp.type(input, 'outra conversa [fake:context]');
+    await cdp.click('.pane-agent [data-testid="composer-send"]');
+    await cdp.waitFor(`${meter}?.textContent === 'Contexto 75%' && !!${hint}`, 20_000, 'new conversation: meter and hint again');
+  });
+
+  await scenario('14. daemon.shutdown e nenhum processo do e2e fica vivo', async () => {
     // Daemon children now: the shell of the terminal and the fake agent, besides the app and the daemon.
     const before = ourProcesses([...ours]);
     for (const pid of before) ours.add(pid);

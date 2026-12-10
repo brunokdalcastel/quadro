@@ -85,6 +85,15 @@ describe('mapCodexNotification', () => {
     ]);
   });
 
+  it('thread/tokenUsage/updated -> context from last.inputTokens and the model window (0.9)', () => {
+    const last = { totalTokens: 22_047, inputTokens: 22_042, cachedInputTokens: 20_608, cacheWriteInputTokens: 0, outputTokens: 5, reasoningOutputTokens: 0 };
+    expect(run('thread/tokenUsage/updated', { tokenUsage: { total: last, last, modelContextWindow: 258_400 } })).toEqual([
+      { type: 'context', used: 22_042, size: 258_400 },
+    ]);
+    expect(run('thread/tokenUsage/updated', { tokenUsage: { total: last, last, modelContextWindow: null } })).toEqual([{ type: 'context', used: 22_042 }]);
+    expect(run('thread/tokenUsage/updated', { tokenUsage: { total: { n: 1 } } })).toEqual([]);
+  });
+
   it('turn/completed with interrupted and failed statuses', () => {
     expect(run('turn/completed', { turn: { status: 'interrupted' } })[0]).toMatchObject({ type: 'turn.end', reason: 'interrupted' });
     const failed = run('turn/completed', { turn: { status: 'failed', error: { message: 'rate limit' } } });

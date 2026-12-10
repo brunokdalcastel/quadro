@@ -11,6 +11,7 @@ import { AgentFooter, AgentHeader } from './AgentChrome.js';
 import { Composer, type ComposerHandle } from './Composer.js';
 import { ItemView, type ItemContext } from './ItemView.js';
 import { useTranscript } from './useTranscript.js';
+import { ContextHint } from './ContextMeter.js';
 import { useSlashCommands } from './useSlashCommands.js';
 import { ChangesView, useChangesSummary } from './ChangesView.js';
 import { HeldBanner, useTeam } from './TeamLimitControl.js';
@@ -88,10 +89,12 @@ function AgentPaneView({ pane, frame, onCleared }: { pane: AgentData; frame: Fra
         frame={frame}
         busy={t.busy}
         canRestart={t.ready}
+        context={t.context}
         onInterrupt={t.interrupt}
         onRestart={t.restart}
         onCleared={onCleared}
       />
+      <ContextHint paneId={pane.id} sessionId={pane.config.sessionId} context={t.context} action="Limpar conversa" />
       <WorkerGuardBanner paneId={pane.id} guard={guard.guard} onChange={guard.reload} />
       {changes.mode !== 'none' && (
         <div className="ag-tabs" role="tablist">

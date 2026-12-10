@@ -81,6 +81,15 @@ describe('mapAgyUpdate', () => {
   });
 });
 
+describe('usage_update (0.9)', () => {
+  it('emits the global context meter and the pane context event', () => {
+    const s = newAgyState();
+    const ev = mapAgyUpdate({ sessionUpdate: 'usage_update', used: 30_000, size: 100_000 }, s);
+    expect(ev.map((e) => e.type)).toEqual(['usage', 'context']);
+    expect(ev[1]).toEqual({ type: 'context', used: 30_000, size: 100_000 });
+  });
+});
+
 describe('finishAgyTurn', () => {
   it('ends a completed turn with the last text and usage', () => {
     const s = newAgyState();

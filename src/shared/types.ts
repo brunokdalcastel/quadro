@@ -283,6 +283,8 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('lead.status'), text: z.string(), events: z.array(LeadEventSchema), more: z.number().int().min(0) }),
   /** Account quota or context fill reported by the CLI. Not part of the transcript. */
   z.object({ type: z.literal('usage'), kind: UsageKindSchema, windows: z.array(UsageWindowSchema), plan: z.string().optional() }),
+  /** Tokens the conversation occupies in the model's context window (`size` when the CLI reports it). Not part of the transcript. */
+  z.object({ type: z.literal('context'), used: z.number().int().min(0), size: z.number().int().positive().optional() }),
   /** Slash commands and skills the CLI reported for this session. Not part of the transcript. */
   z.object({ type: z.literal('commands'), commands: z.array(SlashCommandSchema) }),
   /** A protected-path rule stopped an edit before it happened (Claude deny rule, agy approval). */

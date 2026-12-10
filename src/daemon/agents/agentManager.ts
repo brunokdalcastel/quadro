@@ -50,6 +50,7 @@ export interface AgentState {
   status: AgentStatus;
   lastText: string;
   pendingApprovals: PendingApproval[];
+  context?: { used: number; size?: number };
 }
 
 export type PermissionResult =
@@ -131,6 +132,8 @@ function cap(s: string, n: number): string {
 export class AgentManager {
   private readonly running = new Map<string, Running>();
   private readonly sessionModels = new Map<string, string>();
+  /** Last context fill per pane, tied to the session it was measured in (a cleared or swapped session drops it). */
+  private readonly contexts = new Map<string, { sessionId: string | undefined; used: number; size?: number }>();
   readonly approvals: Approvals;
   private readonly factory: HarnessFactory;
   private readonly listeners = new Set<(paneId: string, e: AgentEvent, seq?: number) => void>();
@@ -188,11 +191,33 @@ export class AgentManager {
 
   state(paneId: string): AgentState {
     const rec = this.running.get(paneId);
+    const context = this.contextOf(paneId);
     return {
       status: rec?.status ?? 'exited',
       lastText: rec?.lastText ?? this.lastTextFromTranscript(paneId),
       pendingApprovals: this.approvals.pending(paneId),
+      ...(context && { context }),
     };
+  }
+
+  /** Context fill of the pane's current session; undefined after "Limpar conversa", a new conversation or a CLI swap. */
+  contextOf(paneId: string): { used: number; size?: number } | undefined {
+    const c = this.contexts.get(paneId);
+    if (!c) return undefined;
+    const pane = this.deps.store.panes.get(paneId);
+    const current = pane?.kind === 'agent' ? pane.config.sessionId : undefined;
+    if (c.sessionId !== current) return undefined;
+    return { used: c.used, ...(c.size !== undefined && { size: c.size }) };
+  }
+
+  /** Keeps the newest fill; `size` carries over from earlier events of the same session. */
+  private trackContext(paneId: string, used: number, size: number | undefined): number | undefined {
+    const pane = this.deps.store.panes.get(paneId);
+    const sessionId = pane?.kind === 'agent' ? pane.config.sessionId : undefined;
+    const prev = this.contexts.get(paneId);
+    const keep = size ?? (prev && prev.sessionId === sessionId ? prev.size : undefined);
+    this.contexts.set(paneId, { sessionId, used, ...(keep !== undefined && { size: keep }) });
+    return keep;
   }
 
   private lastTextFromTranscript(paneId: string): string {
@@ -436,7 +461,11 @@ export class AgentManager {
 
   private handleEvent(paneId: string, raw: AgentEvent): void {
     const rec = this.running.get(paneId);
-    const e = rec ? scopeItemId(raw, rec.runId) : raw;
+    let e = rec ? scopeItemId(raw, rec.runId) : raw;
+    if (e.type === 'context') {
+      const size = this.trackContext(paneId, e.used, e.size);
+      e = { type: 'context', used: e.used, ...(size !== undefined && { size }) };
+    }
     if (e.type === 'status' && rec) rec.status = e.status;
     if (e.type === 'text.done' && rec) rec.lastText = e.text;
     if (e.type === 'turn.end' && rec) rec.lastText = e.lastText;

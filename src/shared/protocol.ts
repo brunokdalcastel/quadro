@@ -77,6 +77,8 @@ export const AgentStateSchema = z.object({
   status: AgentStatusSchema,
   lastText: z.string(),
   pendingApprovals: z.array(PendingApprovalSchema),
+  /** Last context fill of the pane's current session (0.9). */
+  context: z.object({ used: z.number(), size: z.number().optional() }).optional(),
 });
 export const TranscriptItemSchema = z.object({
   seq: z.number().int(),

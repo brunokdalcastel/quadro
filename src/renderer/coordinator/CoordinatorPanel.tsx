@@ -11,6 +11,7 @@ import { usePaneName, usePromptRequest } from '../panes/agent/AgentPane.js';
 import { fmtStamp } from '../panes/agent/items/TurnEnd.js';
 import { STATUS_LABEL, statusDot } from '../panes/agent/status.js';
 import { useTranscript } from '../panes/agent/useTranscript.js';
+import { ContextHint } from '../panes/agent/ContextMeter.js';
 import { FindBar, usePaneFind } from '../search/FindBar.js';
 import { useStore } from '../state/store.js';
 import { CoordinatorFooter } from './CoordinatorFooter.js';
@@ -298,6 +299,7 @@ function CoordinatorChat({ pane }: { pane: AgentData }) {
           </button>
         </div>
       )}
+      <ContextHint paneId={pane.id} sessionId={pane.config.sessionId} context={t.context} action="Nova conversa" />
       <HeldBanner paneId={pane.id} info={team.info} onChange={team.reload} />
       <Composer
         ref={composer}
@@ -308,7 +310,7 @@ function CoordinatorChat({ pane }: { pane: AgentData }) {
         commands={leanNote ? [] : commands}
         emptyMenuText={leanNote}
       />
-      <CoordinatorFooter pane={pane} busy={t.busy} team={team} />
+      <CoordinatorFooter pane={pane} busy={t.busy} team={team} context={t.context} />
     </>
   );
 }

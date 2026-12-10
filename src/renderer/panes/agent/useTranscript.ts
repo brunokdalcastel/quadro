@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type UIEvent } from 'react';
+import type { ContextFill } from './ContextMeter.js';
 import type { AgentEvent, AgentStatus, Decision } from '../../../shared/types.js';
 import { daemon } from '../../daemon/client.js';
 import { useStore } from '../../state/store.js';
@@ -32,6 +33,7 @@ export function useTranscript(paneId: string, { autoStart, sessionId }: Transcri
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [ready, setReady] = useState(false);
   const [hasMore, setHasMore] = useState(false);
+  const [context, setContext] = useState<ContextFill | undefined>();
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const loadingMore = useRef(false);
@@ -42,6 +44,7 @@ export function useTranscript(paneId: string, { autoStart, sessionId }: Transcri
 
   const apply = useCallback((e: AgentEvent, seq?: number) => {
     if (e.type === 'status') setStatus(e.status);
+    if (e.type === 'context') setContext({ used: e.used, ...(e.size !== undefined && { size: e.size }) });
     if (e.type === 'approval.request') setPending((p) => new Set(p).add(e.approvalId));
     if (e.type === 'approval.resolved')
       setPending((p) => {
@@ -71,6 +74,8 @@ export function useTranscript(paneId: string, { autoStart, sessionId }: Transcri
         buffer = undefined;
         setStatus(r.status);
         setPending(new Set(r.pendingApprovals.map((a) => a.approvalId)));
+        const lastCtx = buffered.filter((e) => e.type === 'context').at(-1);
+        setContext(lastCtx?.type === 'context' ? { used: lastCtx.used, ...(lastCtx.size !== undefined && { size: lastCtx.size }) } : r.context);
         setHasMore(r.items.length === PAGE);
         let list = history;
         for (const e of pendingAfterHistory(buffered, history)) list = reduce(list, e);
@@ -99,6 +104,15 @@ export function useTranscript(paneId: string, { autoStart, sessionId }: Transcri
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [items]);
+
+  // The fill belongs to one session: a cleared conversation (no session) or another session (resume, CLI swap) drops it.
+  // A brand-new session (none -> id) keeps it, since its first fill may already be here.
+  const prevSession = useRef(sessionId);
+  useEffect(() => {
+    const prev = prevSession.current;
+    prevSession.current = sessionId;
+    if (sessionId === undefined || (prev !== undefined && prev !== sessionId)) setContext(undefined);
+  }, [sessionId]);
 
   // The list also changes size without new items: the composer grows (an attached image, a long draft), code blocks
   // and images finish rendering, a tool group expands. While the user is at the bottom, stay there.
@@ -201,5 +215,5 @@ export function useTranscript(paneId: string, { autoStart, sessionId }: Transcri
   const live = status !== 'exited' && status !== 'error';
   const canSend = ready && live && status !== 'starting';
 
-  return { items, status, pending, ready, hasMore, scroller, onScroll, loadUntil, send, decide, interrupt, restart, busy, canSend };
+  return { items, status, pending, ready, hasMore, scroller, onScroll, loadUntil, send, decide, interrupt, restart, busy, canSend, context };
 }

@@ -134,9 +134,16 @@ export function mapCodexNotification(method: string, params: unknown, state: Cod
       const ev = toolEnd(item);
       return ev ? [ev] : [];
     }
-    case 'thread/tokenUsage/updated':
-      state.usage = params['tokenUsage'];
-      return [];
+    case 'thread/tokenUsage/updated': {
+      const usage = params['tokenUsage'];
+      state.usage = usage;
+      // `last.inputTokens` already includes the cached part (checked on Codex 0.170: 22 042 input, 20 608 cached).
+      const last = isObj(usage) ? usage['last'] : undefined;
+      const used = isObj(last) ? last['inputTokens'] : undefined;
+      if (typeof used !== 'number' || !Number.isFinite(used) || used <= 0) return [];
+      const size = isObj(usage) ? usage['modelContextWindow'] : undefined;
+      return [{ type: 'context', used: Math.round(used), ...(typeof size === 'number' && Number.isFinite(size) && size > 0 && { size: Math.round(size) }) }];
+    }
     case 'turn/completed': {
       const turn = params['turn'];
       if (!isObj(turn)) return [];
