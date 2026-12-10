@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AgentIdSchema } from './types.js';
+import { AgentIdSchema, WorkerRoleSchema } from './types.js';
 
 /** Most templates the user can keep (C4). */
 export const TEAM_TEMPLATES_MAX = 50;
@@ -27,6 +27,7 @@ export const TeamTemplateSchema = z.object({
         permissionMode: z.string().min(1).optional(),
         title: z.string().min(1).max(200),
         briefing: Briefing.optional(),
+        workerRole: WorkerRoleSchema.optional(),
       }),
     )
     .max(TEMPLATE_WORKERS_MAX),

@@ -27,7 +27,8 @@ export function buildClaudeArgs(opts: StartOptions, mcpConfigFile: string): stri
     // Its question box has no UI in headless mode: the answer always comes back empty.
     '--disallowedTools=AskUserQuestion',
   ];
-  if (opts.permissionMode === 'auto') args.push('--permission-mode', 'auto');
+  if (opts.readOnly) args.push('--permission-mode', 'plan');
+  else if (opts.permissionMode === 'auto') args.push('--permission-mode', 'auto');
   else if (opts.permissionMode === 'acceptEdits') args.push('--permission-mode', 'acceptEdits');
   else if (opts.permissionMode === 'bypass') args.push('--permission-mode', 'bypassPermissions');
   if (opts.model) args.push('--model', opts.model);

@@ -131,6 +131,7 @@ export class AgyHarness implements Harness {
 
   async start(opts: StartOptions, emit: (e: AgentEvent) => void): Promise<void> {
     if (this.session) throw new Error('agent already started');
+    if (opts.readOnly) throw new Error('antigravity cannot run read-only workers');
     this.emit = emit;
     this.paneId = opts.paneId;
     this.state = newAgyState();

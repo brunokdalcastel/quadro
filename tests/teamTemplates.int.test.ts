@@ -79,7 +79,7 @@ afterAll(async () => {
   rmSync(otherDir, { recursive: true, force: true });
 });
 
-type AgentPane = { id: string; number: number; title: string; projectId: string; ownerPaneId?: string; config: { agent: string; role: string; permissionMode: string; model?: string; briefing?: string } };
+type AgentPane = { id: string; number: number; title: string; projectId: string; ownerPaneId?: string; config: { agent: string; role: string; permissionMode: string; model?: string; briefing?: string; workerRole?: string } };
 type Item = { kind: string; text: string };
 
 const turnEnded = (paneId: string): boolean =>
@@ -155,4 +155,18 @@ describe('team templates and Markdown export (daemon)', () => {
     await call('export.setLastDir', { dir: otherDir });
     expect(await call('export.lastDir')).toEqual({ dir: otherDir });
   });
+
+  it('a template keeps the worker role and recreates it', async () => {
+    await call('clis.setPath', { kind: 'claude', path: join(root, 'tests', 'fakes', 'fake-claude.mjs') });
+    const a = await call<{ id: string }>('projects.open', { path: projectDir });
+    const rect = { x: 0, y: 600, w: 400, h: 300 };
+    const lead = await call<AgentPane>('panes.create', { projectId: a.id, kind: 'agent', title: 'Líder papéis', rect, config: { agent: 'claude', role: 'master', permissionMode: 'auto' } });
+    await call('panes.create', { projectId: a.id, kind: 'agent', title: 'Só revisa', rect, ownerPaneId: lead.id, config: { agent: 'claude', role: 'worker', permissionMode: 'auto', workerRole: 'reviewer' } });
+    const tpl = await call<{ id: string; workers: { workerRole?: string }[] }>('team.saveTemplate', { leadPaneId: lead.id, name: 'Time com revisor' });
+    expect(tpl.workers[0]?.workerRole).toBe('reviewer');
+    const b = await call<{ id: string }>('projects.open', { path: otherDir });
+    const { pane } = await call<{ pane: AgentPane }>('team.createFromTemplate', { projectId: b.id, templateId: tpl.id });
+    const inB = await call<AgentPane[]>('panes.list', { projectId: b.id });
+    expect(inB.find((p) => p.ownerPaneId === pane.id)?.config.workerRole).toBe('reviewer');
+  }, 60_000);
 });

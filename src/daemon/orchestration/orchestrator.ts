@@ -50,6 +50,12 @@ const TRANSCRIPT_PAGE = 200;
 const ITEM_OVERHEAD = 48;
 const BUSY_STATUSES = new Set(['starting', 'working', 'awaiting_approval']);
 
+/** Fixed note appended to the first instruction of a read-only worker. */
+export function readOnlyBriefing(role: 'reviewer' | 'investigator'): string {
+  const job = role === 'reviewer' ? 'You are a reviewer: read the diff and the command receipt' : 'You are an investigator: isolate the error or research the question';
+  return `[Quadro] ${job}. You cannot edit files and must not run tests. Answer in plain text, with no plan.`;
+}
+
 /** Line added to an isolated worker's first instruction (B1). */
 export function isolatedBriefing(wt: Worktree): string {
   return `You are working in a separate git worktree at ${wt.path} (branch ${wt.branch}). Ignored files such as node_modules or .env are not there; install or ask if needed.`;
@@ -227,7 +233,7 @@ export class Orchestrator {
       number: p.number,
       kind: p.kind,
       title: p.title,
-      ...(p.kind === 'agent' && { agent: p.config.agent, role: p.config.role }),
+      ...(p.kind === 'agent' && { agent: p.config.agent, role: p.config.role, ...(p.config.workerRole && { workerRole: p.config.workerRole }) }),
       ...(this.status(p) !== undefined && { status: this.status(p) }),
       ...(owner && { owner: owner.number }),
     };
@@ -353,6 +359,9 @@ export class Orchestrator {
     const m = this.master(caller);
     if (this.d.guard?.isHeld(m.id)) fail('QUOTA_HOLD', 'team is paused by its quota limit; wait or ask the user to release it');
     const agent: AgentId = a.agent === 'agy' ? 'antigravity' : a.agent;
+    if (a.role !== 'implementer' && agent === 'antigravity') {
+      fail('BAD_REQUEST', 'antigravity cannot run read-only workers yet; use claude or codex for reviewer/investigator');
+    }
     const rect = placeNear(m.rect, AGENT_SIZE, this.rects(m.projectId));
     const pane = this.d.store.panes.create({
       projectId: m.projectId,
@@ -363,6 +372,7 @@ export class Orchestrator {
       config: {
         agent,
         role: 'worker',
+        ...(a.role !== 'implementer' && { workerRole: a.role }),
         permissionMode: m.config.permissionMode,
         ...(a.model !== undefined && { model: a.model }),
         ...(a.prompt.length <= 64 * 1024 && a.prompt.trim() !== '' && { briefing: a.prompt }),
@@ -392,15 +402,14 @@ export class Orchestrator {
     this.d.retries?.reset(pane.id);
     this.d.router.broadcast('pane.created', this.d.store.panes.get(pane.id) ?? pane);
     this.d.waits.markSent(pane.id);
+    const prompt = [a.prompt, worktree ? isolatedBriefing(worktree) : '', a.role !== 'implementer' ? readOnlyBriefing(a.role) : ''].filter(Boolean).join('\n\n');
     try {
-      await this.d.agents.send(pane.id, worktree ? `${a.prompt}
-
-${isolatedBriefing(worktree)}` : a.prompt, undefined, messageFrom(m, 'lead'));
+      await this.d.agents.send(pane.id, prompt, undefined, messageFrom(m, 'lead'));
     } catch (e) {
       this.d.waits.markClosed(pane.id);
       fail('BAD_REQUEST', `worker ${pane.number} started but the prompt was not delivered: ${e instanceof Error ? e.message : String(e)}`);
     }
-    return { workerId: pane.id, number: pane.number, ...(this.d.retries && { retryCap: this.d.retries.state(pane.id).retry.cap }), ...(worktree && { worktree: worktree.path, branch: worktree.branch, base: worktree.base }) };
+    return { workerId: pane.id, number: pane.number, role: a.role, ...(this.d.retries && { retryCap: this.d.retries.state(pane.id).retry.cap }), ...(worktree && { worktree: worktree.path, branch: worktree.branch, base: worktree.base }) };
   }
 
   private async sendToWorker(caller: Caller, a: ToolArgs<'send_to_worker'>) {

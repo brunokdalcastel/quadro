@@ -71,6 +71,7 @@ export function templateFromTeam(store: Store, leadPaneId: string, name: string,
       title: w.title,
       ...(w.config.model !== undefined && { model: w.config.model }),
       ...(w.config.briefing !== undefined && { briefing: w.config.briefing }),
+      ...(w.config.workerRole !== undefined && { workerRole: w.config.workerRole }),
     })),
   };
 }
@@ -137,6 +138,7 @@ export async function createFromTemplate(
     permissionMode: t.lead.permissionMode,
   });
   const own = await spawnWorkers(deps, lead, workers);
+  for (const o of own) if (o.roleDowngraded) warnings.push(`${o.title}: o antigravity não roda worker só de leitura; abrindo como implementador`);
   if (own.length < workers.length) warnings.push(`${workers.length - own.length} worker(s) não puderam ser abertos`);
   if (t.lead.briefing !== undefined) {
     const note = own.length > 0 ? `\n\n${templateNote(own)}` : '';

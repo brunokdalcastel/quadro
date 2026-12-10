@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { WAIT_MAX_MS } from './limits.js';
+import { WorkerRoleSchema } from './types.js';
 
 /** Schemas of the `quadro` MCP tools. Shared by the MCP server (registration) and the daemon (validation). */
 
@@ -19,6 +20,7 @@ export const ToolSchemas = {
     prompt: z.string().min(1).max(64 * 1024).describe('First instruction for the worker'),
     title: z.string().min(1).max(200).optional(),
     model: z.string().min(1).max(100).optional(),
+    role: WorkerRoleSchema.default('implementer').describe('implementer edits; reviewer and investigator are read-only (cannot edit files) and must not run tests'),
     isolate: z
       .boolean()
       .optional()

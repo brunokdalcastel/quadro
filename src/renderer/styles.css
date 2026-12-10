@@ -207,6 +207,7 @@ code, pre, kbd { font-family: var(--font-mono); }
 .ex-rename { flex: 1; min-width: 0; height: 22px; padding: 0 4px; font-size: 12.5px; }
 .ex-num { color: var(--fg-3); font-size: 11px; flex: none; white-space: nowrap; }
 .ex-count { color: var(--fg-3); font-size: 10.5px; padding: 0 5px; border-radius: 8px; background: var(--inset); flex: none; }
+.ex-role { color: var(--fg-3); font-size: 10.5px; flex: none; white-space: nowrap; }
 .ex-actions { display: none; gap: 1px; flex: none; }
 .ex-row:hover .ex-actions { display: inline-flex; }
 .ex-row:hover .ex-num, .ex-row:hover .ex-count { display: none; }

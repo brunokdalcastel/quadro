@@ -14,6 +14,14 @@ export const ROW_STATE_LABEL: Record<RowState, string> = {
   idle: 'ocioso',
 };
 
+/** Short label of a worker's function; undefined for the default implementer and non-agents. */
+export function workerRoleLabel(p: Pane): string | undefined {
+  if (p.kind !== 'agent') return undefined;
+  if (p.config.workerRole === 'reviewer') return 'revisa · só leitura';
+  if (p.config.workerRole === 'investigator') return 'investiga · só leitura';
+  return undefined;
+}
+
 export interface ExplorerContext {
   status: Record<string, AgentStatus>;
   unread: Record<string, boolean>;

@@ -92,7 +92,7 @@ export class CodexHarness implements Harness {
     this.stopping = false;
     emit({ type: 'status', status: 'starting' });
 
-    const policy = codexPolicy(opts.permissionMode);
+    const policy = codexPolicy(opts.permissionMode, opts.readOnly === true);
     const env: NodeJS.ProcessEnv = { ...process.env, ...opts.mcp.env };
     const proc = this.spawn(buildCodexArgs(opts.mcp), opts.cwd, env);
     const child = proc.child;

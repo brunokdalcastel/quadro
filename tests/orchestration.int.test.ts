@@ -157,6 +157,25 @@ describe('master orchestration over the real MCP server', () => {
     expect((await w.listTools()).tools.map((t) => t.name)).toEqual(['permission_prompt']);
   });
 
+  it('worker roles: reviewer is read-only, shows in list_workers, and agy cannot take it', async () => {
+    const m = await mcpFor(newMaster());
+    const bad = await callTool(m, 'spawn_worker', { agent: 'antigravity', role: 'reviewer', prompt: 'review' });
+    expect(bad.isError).toBe(true);
+    expect(bad.raw).toContain('cannot run read-only workers');
+    const ok = await callTool(m, 'spawn_worker', { agent: 'claude', role: 'reviewer', prompt: 'review' });
+    expect(ok.isError, ok.raw).toBe(false);
+    expect(ok.data.role).toBe('reviewer');
+    const plain = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'work' });
+    expect(plain.data.role).toBe('implementer');
+    const lw = await callTool(m, 'list_workers');
+    const byId = new Map(lw.data.workers.map((w: { id: string }) => [w.id, w]));
+    expect(byId.get(ok.data.workerId)).toMatchObject({ workerRole: 'reviewer' });
+    expect(byId.get(plain.data.workerId)).not.toHaveProperty('workerRole');
+    // a worker created before roles existed has no workerRole and still starts
+    const pane = store.panes.get(plain.data.workerId) as Pane;
+    expect(pane.kind === 'agent' && pane.config.workerRole).toBeFalsy();
+  }, 60_000);
+
   it('spawns claude, codex and agy workers, waits for the first and reads the results', async () => {
     const masterId = newMaster();
     const m = await mcpFor(masterId);

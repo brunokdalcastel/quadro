@@ -46,6 +46,13 @@ export const WorktreeSchema = z.object({
 });
 export type Worktree = z.infer<typeof WorktreeSchema>;
 
+export const WorkerRoleSchema = z.enum(['implementer', 'reviewer', 'investigator']);
+export type WorkerRole = z.infer<typeof WorkerRoleSchema>;
+/** Reviewers and investigators never edit files. A missing role means `implementer`. */
+export function isReadOnlyRole(role?: WorkerRole): boolean {
+  return role === 'reviewer' || role === 'investigator';
+}
+
 export const AgentConfigSchema = z.object({
   agent: AgentIdSchema,
   model: z.string().min(1).optional(),
@@ -56,6 +63,10 @@ export const AgentConfigSchema = z.object({
   /** First instructions a team lead gave this worker; replayed when the team is duplicated. */
   briefing: z.string().min(1).max(64 * 1024).optional(),
   worktree: WorktreeSchema.optional(),
+  /** Worker function; absent = `implementer`. */
+  workerRole: WorkerRoleSchema.optional(),
+  /** Protected-path rules the user released for this pane (until it closes). */
+  releasedRules: z.array(z.string().max(40)).max(20).optional(),
 });
 export type AgentConfig = z.infer<typeof AgentConfigSchema>;
 export type AgentRole = AgentConfig['role'];

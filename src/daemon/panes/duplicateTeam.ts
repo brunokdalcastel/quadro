@@ -1,4 +1,4 @@
-import type { Pane, Rect } from '../../shared/types.js';
+import { isReadOnlyRole, type Pane, type Rect, type WorkerRole } from '../../shared/types.js';
 import type { AgentManager } from '../agents/agentManager.js';
 import { AGENT_SIZE, placeNear } from '../orchestration/layout.js';
 import type { RpcRouter } from '../server/rpc.js';
@@ -93,16 +93,20 @@ export interface WorkerSpec {
   permissionMode?: string | undefined;
   title: string;
   briefing?: string | undefined;
+  workerRole?: WorkerRole | undefined;
 }
 
 /**
  * Opens each worker next to `lead` (owned by it), starts it and replays its briefing.
  * A worker whose CLI does not start is skipped: the team lead can spawn a replacement itself.
  */
-export async function spawnWorkers(deps: DuplicateTeamDeps, lead: AgentPane, workers: WorkerSpec[]): Promise<{ number: number; title: string }[]> {
-  const own: { number: number; title: string }[] = [];
+export async function spawnWorkers(deps: DuplicateTeamDeps, lead: AgentPane, workers: WorkerSpec[]): Promise<{ number: number; title: string; roleDowngraded?: true }[]> {
+  const own: { number: number; title: string; roleDowngraded?: true }[] = [];
   for (const w of workers) {
     const rects = deps.store.panes.listVisible(lead.projectId).map((p) => p.rect);
+    // Antigravity cannot run read-only workers: such a worker comes back as an implementer.
+    const roleDowngraded = isReadOnlyRole(w.workerRole) && w.agent === 'antigravity';
+    const workerRole = roleDowngraded ? undefined : w.workerRole;
     const pane = deps.store.panes.create({
       projectId: lead.projectId,
       kind: 'agent',
@@ -112,6 +116,7 @@ export async function spawnWorkers(deps: DuplicateTeamDeps, lead: AgentPane, wor
       config: {
         agent: w.agent,
         role: 'worker',
+        ...(workerRole !== undefined && workerRole !== 'implementer' && { workerRole }),
         permissionMode: w.permissionMode ?? lead.config.permissionMode,
         ...(w.model !== undefined && { model: w.model }),
         ...(w.briefing !== undefined && { briefing: w.briefing }),
@@ -124,7 +129,7 @@ export async function spawnWorkers(deps: DuplicateTeamDeps, lead: AgentPane, wor
       continue;
     }
     deps.router.broadcast('pane.created', deps.store.panes.get(pane.id) ?? pane);
-    own.push({ number: pane.number, title: pane.title });
+    own.push({ number: pane.number, title: pane.title, ...(roleDowngraded && { roleDowngraded: true as const }) });
     if (w.briefing !== undefined) await deps.agents.send(pane.id, w.briefing).catch(() => undefined);
   }
   return own;
@@ -175,7 +180,7 @@ export async function duplicateTeam(deps: DuplicateTeamDeps, leadId: string): Pr
   const own = await spawnWorkers(
     deps,
     copy,
-    workers.map((w) => ({ agent: w.config.agent, model: w.config.model, permissionMode: w.config.permissionMode, title: w.title, briefing: w.config.briefing })),
+    workers.map((w) => ({ agent: w.config.agent, model: w.config.model, permissionMode: w.config.permissionMode, title: w.title, briefing: w.config.briefing, workerRole: w.config.workerRole })),
   );
 
   if (briefing !== undefined) {

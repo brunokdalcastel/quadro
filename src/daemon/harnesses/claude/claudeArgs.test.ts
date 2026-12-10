@@ -41,6 +41,14 @@ describe('buildClaudeArgs', () => {
     expect(buildClaudeArgs(base, 'c')).not.toContain('--permission-mode');
   });
 
+  it('read-only workers use plan mode whatever the pane mode is', () => {
+    for (const permissionMode of ['ask', 'auto', 'acceptEdits', 'bypass'] as const) {
+      const a = buildClaudeArgs({ ...base, permissionMode, readOnly: true }, 'c');
+      expect(a.join(' ')).toContain('--permission-mode plan');
+      expect(a.filter((x) => x === '--permission-mode')).toHaveLength(1);
+    }
+  });
+
   it('adds model, resume and system prompt as separate argv entries', () => {
     const a = buildClaudeArgs({ ...base, model: 'opus', resumeSessionId: 'sid', systemPrompt: 'be brief; "quoted"' }, 'c');
     expect(a.slice(-6)).toEqual(['--model', 'opus', '--resume', 'sid', '--append-system-prompt', 'be brief; "quoted"']);

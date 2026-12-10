@@ -39,5 +39,8 @@ describe('codexPolicy', () => {
     expect(codexPolicy('acceptEdits')).toEqual({ approvalPolicy: 'on-request', sandbox: 'workspace-write', autoAcceptEdits: true });
     expect(codexPolicy('auto')).toEqual({ approvalPolicy: 'on-request', sandbox: 'workspace-write', autoAcceptEdits: true, autoAcceptSafeCommands: true });
     expect(codexPolicy('bypass')).toEqual({ approvalPolicy: 'never', sandbox: 'danger-full-access', autoAcceptEdits: false });
+    for (const mode of ['ask', 'auto', 'acceptEdits', 'bypass'] as const) {
+      expect(codexPolicy(mode, true)).toEqual({ approvalPolicy: 'never', sandbox: 'read-only', autoAcceptEdits: false });
+    }
   });
 });

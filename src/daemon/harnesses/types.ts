@@ -13,6 +13,8 @@ export interface StartOptions {
   role: AgentRole;
   permissionMode: 'auto' | 'ask' | 'acceptEdits' | 'bypass';
   systemPrompt?: string;
+  /** Reviewer/investigator workers: the agent must not be able to edit files. */
+  readOnly?: boolean;
   /** MCP server to expose as `quadro`. `env` is merged into the agent process env (holds the pane token). */
   mcp: { command: string; args: string[]; env: Record<string, string> };
   /**

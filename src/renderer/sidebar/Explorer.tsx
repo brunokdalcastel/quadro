@@ -7,7 +7,7 @@ import { AgentIcon } from '../components/AgentIcon.js';
 import { Icon } from '../components/Icon.js';
 import { daemon } from '../daemon/client.js';
 import { useStore } from '../state/store.js';
-import { buildTree, filterNodes, moveInOrder, paneState, rowState, ROW_STATE_LABEL, sortNodes, type ExplorerNode, type RowState } from './explorerModel.js';
+import { buildTree, filterNodes, moveInOrder, paneState, rowState, ROW_STATE_LABEL, sortNodes, workerRoleLabel, type ExplorerNode, type RowState } from './explorerModel.js';
 
 const MIN_W = 220;
 const MAX_W = 420;
@@ -122,6 +122,7 @@ function Row({ pane, projectId, state, depth, busyCount, memberCount, expanded, 
       ) : (
         <span className="ex-title">{pane.title}</span>
       )}
+      {workerRoleLabel(pane) && <span className="ex-role">{workerRoleLabel(pane)}</span>}
       {memberCount !== undefined && memberCount > 0 && !confirming && <span className="ex-count">{memberCount}</span>}
       {!confirming && <span className="ex-num">#{pane.number}</span>}
       {confirming ? (

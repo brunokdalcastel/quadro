@@ -9,6 +9,7 @@ import { useStore } from '../../state/store.js';
 import { STATUS_LABEL, type Dot } from './status.js';
 import type { TeamInfo } from '../../../shared/protocol.js';
 import { TeamLimitControl } from './TeamLimitControl.js';
+import { workerRoleLabel } from '../../sidebar/explorerModel.js';
 
 type AgentData = Extract<Pane, { kind: 'agent' }>;
 
@@ -82,6 +83,11 @@ export function AgentHeader({ pane, status, dot, frame, busy, canRestart, onInte
         </span>
       )}
       {role && <span className="ag-chip ag-chip-role">{role}</span>}
+      {pane.config.role === 'worker' && (
+        <span className="ag-chip ag-chip-role" data-testid="worker-role-chip">
+          {workerRoleLabel(pane) ?? 'implementa'}
+        </span>
+      )}
       {pane.config.worktree && (
         <span className="ag-chip ag-chip-wt" data-testid="worktree-chip" title={`Worktree git: ${pane.config.worktree.path}`}>
           worktree · {pane.config.worktree.branch}

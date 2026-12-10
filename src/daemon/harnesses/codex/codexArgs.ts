@@ -30,14 +30,15 @@ export function buildCodexArgs(mcp: StartOptions['mcp']): string[] {
 
 export interface CodexPolicy {
   approvalPolicy: 'on-request' | 'never';
-  sandbox: 'workspace-write' | 'danger-full-access';
+  sandbox: 'workspace-write' | 'danger-full-access' | 'read-only';
   /** File-change approvals are accepted without asking the user. */
   autoAcceptEdits: boolean;
   /** Command approvals are accepted unless the command looks destructive (`auto` mode). */
   autoAcceptSafeCommands?: boolean;
 }
 
-export function codexPolicy(mode: StartOptions['permissionMode']): CodexPolicy {
+export function codexPolicy(mode: StartOptions['permissionMode'], readOnly = false): CodexPolicy {
+  if (readOnly) return { approvalPolicy: 'never', sandbox: 'read-only', autoAcceptEdits: false };
   switch (mode) {
     case 'auto':
       return { approvalPolicy: 'on-request', sandbox: 'workspace-write', autoAcceptEdits: true, autoAcceptSafeCommands: true };
