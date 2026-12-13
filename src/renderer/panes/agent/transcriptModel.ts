@@ -218,3 +218,16 @@ export function oldestSeq(items: Item[]): number | undefined {
   for (const i of items) if (i.seq !== undefined) return i.seq;
   return undefined;
 }
+
+/** How close to the end (px) still counts as "at the bottom" of the transcript list. */
+export const STICK_SLACK_PX = 40;
+
+/**
+ * Whether the list keeps following its end after a scroll event. Near the end it follows; away from it, it stops
+ * only if the user moved up. A scroll event can arrive after more content was added below the position the list
+ * was just moved to: that is the list growing, not the user leaving the bottom.
+ */
+export function followAfterScroll(was: boolean, prevTop: number, el: { scrollTop: number; scrollHeight: number; clientHeight: number }): boolean {
+  if (el.scrollHeight - el.scrollTop - el.clientHeight < STICK_SLACK_PX) return true;
+  return el.scrollTop < prevTop ? false : was;
+}

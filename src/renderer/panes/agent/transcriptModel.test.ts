@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TRANSCRIPT_MAX_ITEMS } from '../../../shared/limits.js';
 import type { AgentEvent } from '../../../shared/types.js';
-import { fromStored, oldestSeq, pendingAfterHistory, reduce, type Item } from './transcriptModel.js';
+import { followAfterScroll, fromStored, oldestSeq, pendingAfterHistory, reduce, type Item } from './transcriptModel.js';
 
 const run = (events: AgentEvent[], t0 = 1000): Item[] => {
   let items: Item[] = [];
@@ -168,5 +168,27 @@ describe('transcriptModel lead status (§C3)', () => {
       { seq: 2, kind: 'guard', text: 'testes', meta: { path: 'tests/a.ts', released: true }, ts: 2 },
     ]);
     expect(items).toMatchObject([{ kind: 'guard', rule: 'testes', path: 'tests/a.ts', released: true }]);
+  });
+});
+
+describe('followAfterScroll', () => {
+  const el = (scrollTop: number, scrollHeight = 2000, clientHeight = 500) => ({ scrollTop, scrollHeight, clientHeight });
+
+  it('follows when the list is at or near the end', () => {
+    expect(followAfterScroll(false, 1500, el(1500))).toBe(true);
+    expect(followAfterScroll(false, 0, el(1470))).toBe(true);
+  });
+
+  it('stops following when the user scrolls up', () => {
+    expect(followAfterScroll(true, 1500, el(1200))).toBe(false);
+  });
+
+  it('keeps following when content grew below the position the list was moved to', () => {
+    // moved to the end (1500 of 2000), then 300 px arrived before the scroll event: 300 px from the end, not moved up
+    expect(followAfterScroll(true, 1500, el(1500, 2300))).toBe(true);
+  });
+
+  it('does not start following away from the end', () => {
+    expect(followAfterScroll(false, 800, el(900))).toBe(false);
   });
 });

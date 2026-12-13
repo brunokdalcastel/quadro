@@ -4,7 +4,7 @@ import type { AgentEvent, AgentStatus, Decision } from '../../../shared/types.js
 import { daemon } from '../../daemon/client.js';
 import { useStore } from '../../state/store.js';
 import type { OutgoingImage } from './Composer.js';
-import { fromStored, oldestSeq, pendingAfterHistory, reduce, type Item } from './transcriptModel.js';
+import { followAfterScroll, fromStored, oldestSeq, pendingAfterHistory, reduce, type Item } from './transcriptModel.js';
 
 const PAGE = 200;
 /** Pages a search result may load to reach its item (10 000 items). */
@@ -36,6 +36,8 @@ export function useTranscript(paneId: string, { autoStart, sessionId }: Transcri
   const [context, setContext] = useState<ContextFill | undefined>();
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  /** scrollTop at the previous scroll event: telling the user scrolling up from content arriving below. */
+  const lastTop = useRef(0);
   const loadingMore = useRef(false);
   const itemsRef = useRef<Item[]>([]);
   itemsRef.current = items;
@@ -180,7 +182,8 @@ export function useTranscript(paneId: string, { autoStart, sessionId }: Transcri
 
   const onScroll = (e: UIEvent<HTMLDivElement>): void => {
     const el = e.currentTarget;
-    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    stick.current = followAfterScroll(stick.current, lastTop.current, el);
+    lastTop.current = el.scrollTop;
     if (el.scrollTop < 60 && hasMore) void loadOlder();
   };
 

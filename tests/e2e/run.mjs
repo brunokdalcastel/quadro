@@ -93,11 +93,30 @@ const alive = (pid) => {
   try { process.kill(pid, 0); return true; } catch { return false; }
 };
 
+/**
+ * Ends the app as a crash would. On Windows its Chromium children (GPU, utility, renderer) can outlive the main
+ * process, and a dying main can even start a new GPU process: repeat until no Electron process of the copied
+ * package is left. The daemon runs on node.exe, so it is never touched.
+ */
+async function killApp(pid) {
+  const electron = () => processes().filter((p) => p.pid === pid || (p.path.toLowerCase() === exe.toLowerCase() && p.cmd.includes('--type=')));
+  const end = Date.now() + 15_000;
+  for (let left = electron(); left.length > 0 && Date.now() < end; left = electron()) {
+    for (const p of left) {
+      try { process.kill(p.pid); } catch { /* already gone */ }
+    }
+    await sleep(300);
+  }
+}
+
 async function launch() {
   const port = await freePort();
   const env = { ...process.env, QUADRO_DATA_DIR: dataDir, QUADRO_TEST_AGENT_SCRIPTS: '1' };
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = spawn(exe, [`--user-data-dir=${userData}`, `--remote-debugging-port=${port}`], { env, stdio: 'ignore' });
+  // The window is usually behind other windows while the suite runs: without these, Chromium throttles an occluded
+  // or background renderer and the UI stalls for many seconds.
+  const noThrottle = ['--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-features=CalculateNativeWinOcclusion'];
+  const app = spawn(exe, [`--user-data-dir=${userData}`, `--remote-debugging-port=${port}`, ...noThrottle], { env, stdio: 'ignore' });
   ours.add(app.pid);
   const cdp = await connect(port, 40_000);
   return { app, cdp };
@@ -357,12 +376,10 @@ try {
 
   await scenario('9. fecha e reabre a janela: o daemon continua, painéis e transcript voltam', async () => {
     cdp.close();
-    // Ends only the app (main process); its renderer/GPU children exit with it. The daemon is detached.
-    process.kill(run.app.pid);
-    const end = Date.now() + 10_000;
-    while (alive(run.app.pid) && Date.now() < end) await sleep(100);
-    // Killing main leaves its GPU/utility/renderer children alive for a few seconds on a busy machine, and they
-    // hold the profile lockfile: a new instance started then loses the single-instance lock and quits.
+    // Ends the app (main process) as a crash would; the daemon is detached and must survive it.
+    await killApp(run.app.pid);
+    // The profile lockfile goes away once every process of the old instance is gone; a new one started before
+    // that loses the single-instance lock and quits.
     const unlock = Date.now() + 15_000;
     while (existsSync(join(userData, 'lockfile')) && Date.now() < unlock) await sleep(200);
     await sleep(500);
@@ -474,9 +491,7 @@ try {
     // Same order as the tray's "Encerrar tudo": the app goes away right after asking for the shutdown. A window
     // left open would see the daemon drop and start a new one (that is its reconnect path), so it goes first.
     cdp.close();
-    process.kill(run.app.pid);
-    const appEnd = Date.now() + 10_000;
-    while (alive(run.app.pid) && Date.now() < appEnd) await sleep(100);
+    await killApp(run.app.pid);
     try { await rpc.call('daemon.shutdown', {}); } catch { /* the socket may close before answering */ }
     rpc.close();
     rpc = undefined;
