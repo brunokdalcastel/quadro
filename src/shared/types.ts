@@ -73,6 +73,8 @@ export const AgentConfigSchema = z.object({
   releasedRules: z.array(z.string().max(40)).max(20).optional(),
   /** Context profile; absent = the role's default (see `effectiveContext`). */
   context: ContextProfileSchema.optional(),
+  /** Role of the team charter this worker plays (0.10, G3). */
+  roleId: z.string().min(1).max(40).optional(),
 });
 export type AgentConfig = z.infer<typeof AgentConfigSchema>;
 export type AgentRole = AgentConfig['role'];
@@ -341,6 +343,14 @@ export const ProjectEventKindSchema = z.enum([
   'rule.flagged',
   'rule.released',
   'alarm',
+  'charter.updated',
+  'handoff',
+  'criterion.checked',
+  'decision',
+  'task.tokens',
+  'secret.blocked',
+  'secret.released',
+  'team.reviewed',
 ]);
 export type ProjectEventKind = z.infer<typeof ProjectEventKindSchema>;
 

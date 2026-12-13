@@ -21,6 +21,7 @@ import { canControl, type Caller } from './permissions.js';
 import { WaitRegistry, type WaitOutcome } from './waits.js';
 import type { CommandLog } from '../receipts/commandLog.js';
 import type { TurnFlags } from '../rules/flagTurn.js';
+import { renderCharter, renderWorkerPreamble, type RoleSpec, type TeamCharter } from '../../shared/teamCharter.js';
 
 export type OrchestratorErrorCode = 'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'BUSY' | 'QUOTA_HOLD' | 'RETRY_CAP';
 
@@ -47,6 +48,8 @@ export interface OrchestratorDeps {
   /** Shell commands each agent ran and the protected-path flags, so a worker's result carries what it really did (0.8). */
   commands?: Pick<CommandLog, 'lastTurn' | 'turnStart'>;
   flags?: Pick<TurnFlags, 'since'>;
+  /** Team charter of a lead (0.10, G1). */
+  charterOf?: (leadId: string) => TeamCharter | undefined;
 }
 
 const TERMINAL_COLS = 120;
@@ -185,6 +188,8 @@ export class Orchestrator {
         return this.createNote(caller, a);
       case 'notify_user':
         return this.notifyUser(caller, a);
+      case 'get_team_charter':
+        return this.getTeamCharter(caller);
     }
     return undefined;
   }
@@ -378,9 +383,27 @@ export class Orchestrator {
     }
   }
 
-  private async spawnWorker(caller: Caller, a: ToolArgs<'spawn_worker'>) {
+  private getTeamCharter(caller: Caller) {
+    const charter = this.d.charterOf?.(this.master(caller).id);
+    if (!charter) return { charter: null, hint: 'The user has not set a team charter for this team. Plan as usual.' };
+    return { charter, text: renderCharter(charter) };
+  }
+
+  /** The charter role a worker plays, refused when the id is not in the charter. */
+  private roleOf(charter: TeamCharter | undefined, roleId: string | undefined): RoleSpec | undefined {
+    if (roleId === undefined) return undefined;
+    const role = charter?.roles.find((r) => r.id === roleId);
+    if (!role) fail('BAD_REQUEST', charter && charter.roles.length > 0 ? `unknown roleId ${roleId}; the charter has: ${charter.roles.map((r) => r.id).join(', ')}` : `unknown roleId ${roleId}; the team charter has no roles`);
+    return role;
+  }
+
+  private async spawnWorker(caller: Caller, args: ToolArgs<'spawn_worker'>) {
     const m = this.master(caller);
     if (this.d.guard?.isHeld(m.id)) fail('QUOTA_HOLD', 'team is paused by its quota limit; wait or ask the user to release it');
+    const charter = this.d.charterOf?.(m.id);
+    const role = this.roleOf(charter, args.roleId);
+    // The charter role sets the worker's mode; the model keeps the CLI it chose.
+    const a = role ? { ...args, role: role.workerRole } : args;
     const agent: AgentId = a.agent === 'agy' ? 'antigravity' : a.agent;
     if (a.role !== 'implementer' && agent === 'antigravity') {
       fail('BAD_REQUEST', 'antigravity cannot run read-only workers yet; use claude or codex for reviewer/investigator');
@@ -400,6 +423,7 @@ export class Orchestrator {
         permissionMode: m.config.permissionMode,
         ...(a.model !== undefined && { model: a.model }),
         ...(a.prompt.length <= 64 * 1024 && a.prompt.trim() !== '' && { briefing: a.prompt }),
+        ...(role && { roleId: role.id }),
       },
     });
     let worktree: Worktree | undefined;
@@ -426,14 +450,15 @@ export class Orchestrator {
     this.d.retries?.reset(pane.id);
     this.d.router.broadcast('pane.created', this.d.store.panes.get(pane.id) ?? pane);
     this.d.waits.markSent(pane.id);
-    const prompt = [a.prompt, worktree ? isolatedBriefing(worktree) : '', a.role !== 'implementer' ? readOnlyBriefing(a.role) : ''].filter(Boolean).join('\n\n');
+    const preamble = charter ? renderWorkerPreamble({ role, dont: charter.dont, handoff: '' }) : '';
+    const prompt = [preamble, a.prompt, worktree ? isolatedBriefing(worktree) : '', a.role !== 'implementer' ? readOnlyBriefing(a.role) : ''].filter(Boolean).join('\n\n');
     try {
       await this.d.agents.send(pane.id, prompt, undefined, messageFrom(m, 'lead'));
     } catch (e) {
       this.d.waits.markClosed(pane.id);
       fail('BAD_REQUEST', `worker ${pane.number} started but the prompt was not delivered: ${e instanceof Error ? e.message : String(e)}`);
     }
-    return { workerId: pane.id, number: pane.number, role: a.role, ...(this.d.retries && { retryCap: this.d.retries.state(pane.id).retry.cap }), ...(worktree && { worktree: worktree.path, branch: worktree.branch, base: worktree.base }) };
+    return { workerId: pane.id, number: pane.number, role: a.role, ...(role && { roleId: role.id }), ...(this.d.retries && { retryCap: this.d.retries.state(pane.id).retry.cap }), ...(worktree && { worktree: worktree.path, branch: worktree.branch, base: worktree.base }) };
   }
 
   private async sendToWorker(caller: Caller, a: ToolArgs<'send_to_worker'>) {

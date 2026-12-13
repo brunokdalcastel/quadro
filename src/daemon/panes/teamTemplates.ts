@@ -4,6 +4,8 @@ import { TeamRulesSchema, type TeamRules } from '../../shared/rules.js';
 import type { Pane } from '../../shared/types.js';
 import { modelProblem, type ModelLister } from '../agents/modelCatalog.js';
 import { teamRulesKey } from '../rules/rulesStore.js';
+import { readCharter } from '../orchestration/charters.js';
+import type { TeamCharter } from '../../shared/teamCharter.js';
 import type { SettingsRepo } from '../store/repos/settingsRepo.js';
 import type { Store } from '../store/index.js';
 import { createTeam, leadBriefing, spawnWorkers, teamWorkers, type DuplicateTeamDeps } from './duplicateTeam.js';
@@ -64,9 +66,11 @@ export function templateFromTeam(store: Store, leadPaneId: string, name: string,
   const briefing = leadBriefing(store, lead.id);
   const { agent, model, permissionMode, context } = lead.config;
   const rules = TeamRulesSchema.safeParse(store.settings.get<unknown>(teamRulesKey(lead.id)));
+  const charter = readCharter(store, lead.id);
   return {
     name,
     createdAt: now,
+    ...(charter && { charter }),
     ...(rules.success && Object.keys(rules.data).length > 0 && { rules: rules.data }),
     lead: { agent, permissionMode, title: lead.title, ...(model !== undefined && { model }), ...(briefing !== undefined && { briefing }), ...(context !== undefined && { context }) },
     workers: teamWorkers(store, lead).map((w) => ({
@@ -77,6 +81,7 @@ export function templateFromTeam(store: Store, leadPaneId: string, name: string,
       ...(w.config.briefing !== undefined && { briefing: w.config.briefing }),
       ...(w.config.workerRole !== undefined && { workerRole: w.config.workerRole }),
       ...(w.config.context !== undefined && { context: w.config.context }),
+      ...(w.config.roleId !== undefined && { roleId: w.config.roleId }),
     })),
   };
 }
@@ -100,6 +105,19 @@ export function renameTemplate(settings: SettingsRepo, id: string, name: string)
   const cur = list[i];
   if (!cur) throw new TeamTemplateError('NOT_FOUND', 'modelo de time não encontrado');
   const next = { ...cur, name: cleanName(list, name, id) };
+  list[i] = next;
+  settings.set(KEY, list);
+  return next;
+}
+
+/** Sets (or removes) the charter of a saved template ("Editar ficha", 0.10). */
+export function setTemplateCharter(settings: SettingsRepo, id: string, charter: TeamCharter | null): TeamTemplate {
+  const list = listTemplates(settings);
+  const i = list.findIndex((t) => t.id === id);
+  const cur = list[i];
+  if (!cur) throw new TeamTemplateError('NOT_FOUND', 'modelo de time não encontrado');
+  const { charter: _old, ...rest } = cur;
+  const next: TeamTemplate = charter ? { ...rest, charter } : rest;
   list[i] = next;
   settings.set(KEY, list);
   return next;
@@ -142,6 +160,7 @@ export async function createFromTemplate(
     model: leadModel,
     permissionMode: t.lead.permissionMode,
     context: t.lead.context,
+    charter: t.charter,
   });
   if (t.rules) deps.setTeamRules?.(lead.id, t.rules);
   const own = await spawnWorkers(deps, lead, workers);

@@ -36,6 +36,12 @@ export const ToolSchemas = {
       .boolean()
       .optional()
       .describe("Load the user's skills and MCP servers in this worker. Off by default: workers start lean."),
+    roleId: z
+      .string()
+      .min(1)
+      .max(40)
+      .optional()
+      .describe('Role id from the team charter: the worker gets that role\'s contract (what it receives and must deliver) and the role\'s read-only or edit mode.'),
   }),
   send_to_worker: z.object({ workerId: PaneRef, message: z.string().min(1).max(64 * 1024) }),
   wait_for_worker: z.object({ workerId: PaneRef, timeoutMs: TimeoutMs }),
@@ -65,6 +71,7 @@ export const ToolSchemas = {
   close_terminal: z.object({ terminalId: PaneRef }),
   create_note: z.object({ title: z.string().min(1).max(200), body: z.string().max(256 * 1024) }),
   notify_user: z.object({ message: z.string().min(1).max(500) }),
+  get_team_charter: z.object({}),
 } as const;
 
 export type ToolName = keyof typeof ToolSchemas;
@@ -96,6 +103,7 @@ export const ToolDescriptions: Record<ToolName, string> = {
   close_terminal: 'Close one of your terminals and remove its pane.',
   create_note: 'Create a note pane next to you, for example to leave results for the user.',
   notify_user: 'Show a short notification to the user.',
+  get_team_charter: "Read the team charter the user set in Quadro: goal, done criteria, what not to do, deliverable, topology, roles and limits. Returns charter:null when the team has none.",
 };
 
 // ---- project coordinator ----------------------------------------------------------

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TeamRulesSchema } from './rules.js';
+import { TeamCharterSchema } from './teamCharter.js';
 import { AgentIdSchema, ContextProfileSchema, WorkerRoleSchema } from './types.js';
 
 /** Most templates the user can keep (C4). */
@@ -23,6 +24,8 @@ export const TeamTemplateSchema = z.object({
   }),
   /** The team's own rules (correction cap). */
   rules: TeamRulesSchema.optional(),
+  /** The team's charter (0.10, G1). */
+  charter: TeamCharterSchema.optional(),
   workers: z
     .array(
       z.object({
@@ -33,6 +36,7 @@ export const TeamTemplateSchema = z.object({
         briefing: Briefing.optional(),
         workerRole: WorkerRoleSchema.optional(),
         context: ContextProfileSchema.optional(),
+        roleId: z.string().min(1).max(40).optional(),
       }),
     )
     .max(TEMPLATE_WORKERS_MAX),

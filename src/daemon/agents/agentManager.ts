@@ -36,6 +36,8 @@ export interface AgentManagerDeps {
   beforeSend?: (paneId: string) => Promise<void>;
   /** Protected-path groups that apply to a pane (rules in effect, before the released ones are removed). */
   protectedFor?: (paneId: string) => { name: string; paths: string[] }[];
+  /** Text the CLI receives for a message (the lead's team charter in front, 0.10). The transcript keeps the original. */
+  decorateSend?: (paneId: string, text: string) => string;
 }
 
 interface Running {
@@ -327,6 +329,16 @@ export class AgentManager {
     return updated;
   }
 
+  private decorate(paneId: string, text: string): string {
+    if (!this.deps.decorateSend) return text;
+    try {
+      return this.deps.decorateSend(paneId, text);
+    } catch (e) {
+      this.deps.log.warn('decorateSend failed', { paneId, err: e instanceof Error ? e.message : String(e) });
+      return text;
+    }
+  }
+
   /** `from`: the agent that sent it (coordinator or lead); omitted for the user's own messages. */
   async send(paneId: string, text: string, images?: ImageAttachment[], from?: MessageFrom): Promise<void> {
     const rec = this.runningOrThrow(paneId);
@@ -334,7 +346,7 @@ export class AgentManager {
     this.handleEvent(paneId, { type: 'user', text, ...(thumbs.length > 0 && { thumbs }), ...(from && { from }) });
     await this.runBeforeSend(paneId);
     try {
-      await rec.harness.send(text, images);
+      await rec.harness.send(this.decorate(paneId, text), images);
     } catch (e) {
       throw new AgentError('BAD_REQUEST', e instanceof Error ? e.message : String(e));
     }
@@ -349,7 +361,7 @@ export class AgentManager {
     this.handleEvent(paneId, event);
     await this.runBeforeSend(paneId);
     try {
-      await rec.harness.send(event.text);
+      await rec.harness.send(this.decorate(paneId, event.text));
     } catch (e) {
       throw new AgentError('BAD_REQUEST', e instanceof Error ? e.message : String(e));
     }
