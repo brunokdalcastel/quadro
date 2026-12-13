@@ -1,6 +1,6 @@
 # Guia de uso do Quadro
 
-Versão 0.7.4. Este guia mostra como usar o Quadro no dia a dia. A instalação está no [README](../README.md); atualizações e onde ficam os dados, em [Arquitetura](Arquitetura.md).
+Versão 0.10.0. Este guia mostra como usar o Quadro no dia a dia. A instalação está no [README](../README.md); atualizações e onde ficam os dados, em [Arquitetura](Arquitetura.md).
 
 ## Sumário
 
@@ -14,6 +14,9 @@ Versão 0.7.4. Este guia mostra como usar o Quadro no dia a dia. A instalação 
 8. [Paleta de comandos e busca](#8-paleta-de-comandos-e-busca)
 9. [Aba Mudanças e worktrees](#9-aba-mudanças-e-worktrees)
 10. [Limite de cota por time](#10-limite-de-cota-por-time)
+    - [10b. Regras e travas (0.8)](#10b-regras-e-travas-08)
+    - [10c. Contexto enxuto e medidor (0.9)](#10c-contexto-enxuto-e-medidor-09)
+    - [10d. Time guiado pelos 8 pilares (0.10)](#10d-time-guiado-pelos-8-pilares-010)
 11. [Exportar conversas e modelos de time](#11-exportar-conversas-e-modelos-de-time)
 12. [Terminais, notas e prompts salvos](#12-terminais-notas-e-prompts-salvos)
 13. [Fechar, sair e retomar](#13-fechar-sair-e-retomar)
@@ -222,6 +225,52 @@ Cada agente carrega, além da conversa, as skills, os MCPs e os comandos que voc
 - **Medidor.** O cabeçalho do painel (e o rodapé do Coordenador) mostra **Contexto N%**: quanto da janela do modelo a conversa já ocupa. Cinza até 69%, âmbar de 70% a 89%, vermelho a partir de 90%. Passe o mouse para ver os tokens exatos. Antes da primeira resposta, ou se o CLI não informa o tamanho da janela, aparece só o número de tokens ("52 mil tokens").
 - **Dica.** Ao passar de 70%, aparece uma vez por conversa a dica "Limpar conversa libera espaço" (no Coordenador, "Nova conversa"). Feche no ×. O Quadro nunca limpa nem compacta a conversa sozinho.
 - **Leituras menores.** Quando um agente lê outro painel pelo MCP (`read_pane`, `read_worker_output`, o texto final dos `wait_*`), recebe no máximo 16 KB por vez, com um cursor para continuar. A interface continua mostrando tudo.
+
+## 10d. Time guiado pelos 8 pilares (0.10)
+
+Na 0.10 o time ganha uma **ficha**: o que ele precisa entregar, como saber que acabou, quem faz o quê e com quais limites. O Quadro usa a ficha para guiar o líder e confere no daemon o que dá para conferir. Os 8 pilares são: Objetivo e brief, Papéis e topologia, Contratos e handoff, Contexto e memória, Isolamento e permissões, Verificação, Operação e Humano no comando.
+
+### Criar um time guiado
+
+Clique com o botão direito no canvas e escolha **Novo time guiado**. São 5 passos:
+
+1. **Meta e pronto.** A meta em uma ou duas frases e os critérios de pronto. Cada critério é de um destes tipos: *comando* (o recibo confere o código de saída, por exemplo `npm test`) ou *marcação* (você marca à mão).
+2. **Não fazer e entrega.** O que o time não deve fazer e o que precisa entregar no fim (ex.: "PR em rascunho com resumo e como testar").
+3. **Topologia e papéis.** Três perguntas (a tarefa muda código? tem partes independentes? quer segunda opinião de outra CLI?) sugerem a forma do time. Para cada papel: CLI, modelo, o que recebe e o que entrega.
+4. **Memória e limites.** O que os workers recebem da memória do projeto (nada, só os fatos, ou fatos e decisões), quantos workers podem trabalhar ao mesmo tempo (padrão **3**), quando isolar em worktree (automático a partir do 2º implementador, sempre ou nunca) e um orçamento de tokens por tarefa (opcional).
+5. **Revisão e salvar.** De quantas em quantas tarefas ou dias o Quadro lembra de revisar o time. No fim, **Criar time** ou **Criar e salvar modelo**.
+
+Para dar uma ficha a um modelo que já existe, use **Editar ficha** na seção Modelos de time do Explorador.
+
+### Chip dos pilares
+
+No rodapé do líder, o chip **Pilares N de 8** mostra cada pilar como ok, atenção ou falta, com o motivo. Clique num pilar para abrir o configurador no passo que resolve. **Ficha do time** mostra a ficha em vigor. Um time sem ficha também tem chip: conta o que as regras da 0.8 e o próprio time já cobrem.
+
+### Segredos fora do prompt
+
+Quando um agente tenta mandar a outro um texto que parece ter uma credencial (chave de API, token do GitHub ou JWT, chave da AWS ou do Azure, senha, chave privada), o Quadro barra a mensagem, avisa qual tipo de segredo achou (só os 4 primeiros caracteres, nunca o valor) e registra na linha do tempo. Se for um falso alarme, **Liberar só esta vez** no aviso solta aquele texto exato por 10 minutos. O jeito certo é passar a credencial por variável de ambiente ou arquivo fora do git. A ficha e a primeira mensagem do configurador também são conferidas.
+
+### Handoff entre papéis
+
+Cada worker termina o turno com um bloco **Handoff** (status *done*, *partial* ou *blocked*, o que entregou, decisões e perguntas). O cabeçalho do worker mostra o status declarado. Se o bloco faltar, aparece o chip de handoff faltando e o líder deve pedir de novo. Faltas e bloqueios vão para a linha do tempo.
+
+### Critérios de pronto no recibo
+
+O recibo do líder ganha a lista de critérios: comando que rodou com código 0 fica verde, com outro código fica vermelho, e o que não rodou fica pendente. Critérios de marcação você marca ali mesmo. Quando todos estão cumpridos, o líder ganha a marca de pronto no Explorador.
+
+### Paralelismo, isolamento e tokens
+
+- **Teto de paralelos.** O líder só abre ou acorda um worker se houver vaga (padrão 3 ao mesmo tempo). Passou disso, ele recebe uma recusa com a lista de quem está ocupado e espera um terminar.
+- **Isolamento automático.** Com o modo automático, a partir do segundo implementador trabalhando junto, o worker novo ganha uma worktree própria. Sem git ou sem commits, ele roda na pasta do projeto e o Quadro avisa.
+- **Tokens por tarefa.** O rodapé do líder mostra "Tarefa: X de Y tokens" (líder e workers somados) e, no fim, "Última tarefa: X". Com orçamento, aos 80% vem um aviso; aos 100% o time pausa com a faixa **Time pausado pelo orçamento da tarefa**. **Liberar +50%** aumenta o orçamento dessa tarefa e solta o time. A espera fica até você liberar.
+
+### Memória do projeto
+
+O líder (e o Coordenador) guarda **fatos** ("o projeto usa pnpm") e **decisões** ("trocamos X por Y porque…"). Peça em linguagem normal: "guarde na memória que…". Os workers recebem a memória conforme a ficha. Em **Configurações › Memória do projeto** você vê, edita e apaga fatos, vê o registro de decisões e pode gravar uma cópia em `.quadro/memoria.md` (o Quadro mostra o arquivo antes e só grava quando você clica em **Gravar**). A memória também passa pela barreira de segredos.
+
+### Revisão periódica do time
+
+A cada N tarefas ou N dias (o que vier primeiro; padrão 10 tarefas ou 14 dias), o líder recebe um aviso "Revisão do time" com um resumo desde a última revisão: tarefas, tokens médios e máximos, workers que bateram o teto de correções, handoffs faltando ou bloqueados, alarmes e critérios conferidos. As sugestões vêm de regras fixas, por exemplo "dividir a tarefa" ou "adicionar um critério de comando". No rodapé aparece o chip **Revisar o time**: abra, leia, escreva uma nota se quiser e clique em **Marcar como revisado**. A nota vira uma decisão na memória do projeto e a contagem recomeça.
 
 ## 11. Exportar conversas e modelos de time
 
