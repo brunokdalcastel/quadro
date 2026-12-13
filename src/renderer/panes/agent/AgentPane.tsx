@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { STATUS_LABEL, statusDot } from './status.js';
 import { effectiveContext, type Pane } from '../../../shared/types.js';
 import { emptySlashMenuText } from './contextLabels.js';
@@ -63,12 +63,20 @@ function AgentPaneView({ pane, frame, onCleared }: { pane: AgentData; frame: Fra
     },
     [pane.projectId, focusPane, revealItem],
   );
+  const checkedNow = useMemo(() => new Set((team.info?.done?.items ?? []).filter((i) => i.kind === 'check' && i.state === 'conferido').map((i) => i.text)), [team.info]);
+  const checkCriterion = useCallback(
+    (text: string, checked: boolean) => {
+      void daemon.call('team.checkCriterion', { paneId: pane.id, text, checked }).then(team.reload, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    },
+    [pane.id, team.reload, setError],
+  );
   const ctx: ItemContext = {
     pending: t.pending,
     paneName,
     decide: t.decide,
     onPane: (id) => focusPane(pane.projectId, id),
     openCommand,
+    ...(pane.config.role === 'master' && { criteria: { checked: checkedNow, check: checkCriterion } }),
     ...(pane.config.role === 'worker' && { guard: { released: guard.guard?.releasedRules ?? pane.config.releasedRules ?? [], release: releaseRule, revertFile } }),
   };
   const [tab, setTab] = useState<'chat' | 'changes'>('chat');

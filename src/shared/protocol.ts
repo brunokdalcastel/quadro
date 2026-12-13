@@ -21,6 +21,7 @@ import {
   ProjectEventKindSchema,
   ProjectEventSchema,
   ProjectSchema,
+  ReceiptCriterionSchema,
   SearchHitSchema,
   MessageFromSchema,
   RectSchema,
@@ -144,6 +145,8 @@ export const TeamInfoSchema = z.object({
   retryCap: z.object({ value: z.number().int(), source: RuleSourceSchema }),
   /** The 8 pillars of a team lead (0.10, G2); absent for the coordinator and panes outside a team. */
   pillars: z.array(PillarItemSchema).optional(),
+  /** Done criteria of the charter (0.10, G4): last receipt plus the checks marked; `ready` only when all pass. */
+  done: z.object({ items: z.array(ReceiptCriterionSchema), line: z.string(), ready: z.boolean() }).optional(),
 });
 export type TeamInfo = z.infer<typeof TeamInfoSchema>;
 
@@ -239,6 +242,8 @@ export const Methods = {
   /** Team charter (0.10, G1). */
   /** "Liberar só esta vez": the pane's last text refused for carrying a secret passes once (0.10, G7). */
   'secrets.release': { params: z.object({ paneId: z.string() }), result: z.object({ released: z.boolean() }) },
+  /** Marks or unmarks a check criterion of the team's charter (0.10, G4). */
+  'team.checkCriterion': { params: z.object({ paneId: z.string(), text: z.string().min(1).max(500), checked: z.boolean() }), result: TeamInfoSchema },
   /** Last handoff of a worker (0.10, G3); `status` null and `missing` false before its first turn ends. */
   'worker.getHandoff': { params: z.object({ paneId: z.string() }), result: z.object({ status: HandoffStatusSchema.nullable(), missing: z.boolean() }) },
   'team.getCharter': { params: z.object({ paneId: z.string() }), result: TeamCharterResultSchema },
@@ -465,6 +470,8 @@ export const Topics = {
   'team.hold': z.object({ projectId: z.string(), teamId: z.string(), held: z.boolean() }),
   /** A team's charter changed: its panes reload `team.getCharter` and `team.get`. */
   'team.charter': z.object({ projectId: z.string(), teamId: z.string() }),
+  /** The done criteria of a team changed (receipt or a check marked) (0.10, G4). */
+  'team.done': z.object({ projectId: z.string(), teamId: z.string() }),
   /** A worker's turn ended: its handoff status, or `missing` (0.10, G3). */
   'worker.handoff': z.object({ projectId: z.string(), paneId: z.string(), status: HandoffStatusSchema.nullable(), missing: z.boolean() }),
   /** A worker's guard state (correction cap, later released rules) changed: its pane reloads `worker.guard`. */

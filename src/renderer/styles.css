@@ -642,3 +642,9 @@ button.tl-more { cursor: pointer; text-decoration: underline; }
 .ag-chip-handoff.ok { color: var(--ok); }
 .ag-chip-handoff.warn { color: var(--warn); }
 .ag-chip-handoff.err { color: var(--err); }
+.ag-receipt-criteria { color: var(--fg-2); }
+.ag-criterion.ok code, .ag-criterion.ok .ag-receipt-meta { color: var(--ok); }
+.ag-criterion.fail code, .ag-criterion.fail .ag-receipt-meta { color: var(--err); }
+.ag-criterion.open .ag-receipt-meta { color: var(--warn); }
+.ex-done { font-size: 10px; color: var(--fg-3); margin-left: 4px; }
+.ex-done.ready { color: var(--ok); font-weight: 700; font-size: 12px; }
