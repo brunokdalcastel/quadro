@@ -64,11 +64,17 @@ var
   Code: Integer;
   Ps: String;
 begin
+  // Electron's helper processes can take seconds to really exit after being killed; Restart Manager then still
+  // sees them and a silent install aborts. Repeat until none is left (at most ~15 s).
   Ps := '-NoProfile -ExecutionPolicy Bypass -Command "' +
-    'Get-Process -Name Quadro -ErrorAction SilentlyContinue | Stop-Process -Force; ' +
-    'Get-CimInstance Win32_Process -Filter \"Name=''node.exe''\" | ' +
-    'Where-Object { $_.CommandLine -like ''*\Quadro\resources\node\daemon*'' } | ' +
-    'ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Start-Sleep -Milliseconds 800"';
+    '$end = (Get-Date).AddSeconds(15); do { ' +
+    '$app = @(Get-Process -Name Quadro -ErrorAction SilentlyContinue); ' +
+    '$daemon = @(Get-CimInstance Win32_Process -Filter \"Name=''node.exe''\" | ' +
+    'Where-Object { $_.CommandLine -like ''*\Quadro\resources\node\daemon*'' }); ' +
+    '$app | Stop-Process -Force -ErrorAction SilentlyContinue; ' +
+    '$daemon | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; ' +
+    'if ($app.Count + $daemon.Count -gt 0) { Start-Sleep -Milliseconds 500 } ' +
+    '} while (($app.Count + $daemon.Count -gt 0) -and ((Get-Date) -lt $end))"';
   Result := Exec('powershell.exe', Ps, '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
