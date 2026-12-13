@@ -117,6 +117,18 @@ export const MIGRATIONS: readonly string[] = [
                 'archive',    (SELECT IFNULL(MAX(rowid), 0) FROM transcript_archive),
                 'notes',      (SELECT IFNULL(MAX(rowid), 0) FROM notes)));
   `,
+  // v9 (0.10, G5): project memory: facts (≤ 50, 8 KB) and the decision log (append-only, ≤ 500).
+  `
+  CREATE TABLE project_memory (
+    project_id TEXT NOT NULL,
+    kind       TEXT NOT NULL CHECK (kind IN ('fact', 'decision')),
+    id         TEXT NOT NULL,
+    ts         INTEGER NOT NULL,
+    json       TEXT NOT NULL,
+    PRIMARY KEY (project_id, id)
+  );
+  CREATE INDEX idx_project_memory ON project_memory(project_id, kind, ts);
+  `,
 ];
 
 export function currentVersion(db: DatabaseSync): number {

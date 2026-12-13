@@ -42,6 +42,10 @@ export const ToolSchemas = {
       .max(40)
       .optional()
       .describe('Role id from the team charter: the worker gets that role\'s contract (what it receives and must deliver) and the role\'s read-only or edit mode.'),
+    memory: z
+      .enum(['none', 'facts', 'facts+decisions'])
+      .optional()
+      .describe('Project memory put in front of the first instruction; default: the team charter policy (facts+decisions without a charter).'),
   }),
   send_to_worker: z.object({ workerId: PaneRef, message: z.string().min(1).max(64 * 1024) }),
   wait_for_worker: z.object({ workerId: PaneRef, timeoutMs: TimeoutMs }),
@@ -73,6 +77,12 @@ export const ToolSchemas = {
   notify_user: z.object({ message: z.string().min(1).max(500) }),
   get_team_charter: z.object({}),
   check_done: z.object({}),
+  remember_fact: z.object({ text: z.string().min(1).max(2000).describe('One short fact about the project that every future task should know (a convention, a path, a constraint). Never a secret.') }),
+  record_decision: z.object({
+    decision: z.string().min(1).max(2000).describe('What was decided'),
+    why: z.string().max(4000).default('').describe('Why, in one or two sentences'),
+  }),
+  read_project_memory: z.object({ decisions: z.number().int().min(0).max(100).optional().describe('How many of the newest decisions to include (default 20)') }),
 } as const;
 
 export type ToolName = keyof typeof ToolSchemas;
@@ -106,6 +116,9 @@ export const ToolDescriptions: Record<ToolName, string> = {
   notify_user: 'Show a short notification to the user.',
   check_done:
     "Check the charter's done criteria in your current turn, as Quadro's receipt will decide them: each command criterion is proved only by a command your team ran in this turn with exit code 0; check criteria are marked by the user. Call it before you end a turn that claims the work is done.",
+  remember_fact: 'Keep a fact in the project memory (at most 50 facts, 8 KB). Quadro gives the facts to new workers by the charter memory policy. Never store a secret.',
+  record_decision: 'Append a decision and its reason to the project decision log (also shown on the project timeline).',
+  read_project_memory: 'Read the project memory: every fact and the newest decisions (default 20), within 16 KB.',
   get_team_charter: "Read the team charter the user set in Quadro: goal, done criteria, what not to do, deliverable, topology, roles and limits. Returns charter:null when the team has none.",
 };
 
@@ -161,6 +174,12 @@ export const CoordinatorToolSchemas = {
     .object({ paneIds: z.array(PaneRef).max(50).optional(), all: z.boolean().optional().describe('Stop following everything') })
     .refine((a) => a.all === true || (a.paneIds?.length ?? 0) > 0, 'give paneIds or all:true'),
   notify_user: z.object({ message: z.string().min(1).max(500) }),
+  remember_fact: z.object({ text: z.string().min(1).max(2000).describe('One short fact about the project that every future task should know (a convention, a path, a constraint). Never a secret.') }),
+  record_decision: z.object({
+    decision: z.string().min(1).max(2000).describe('What was decided'),
+    why: z.string().max(4000).default('').describe('Why, in one or two sentences'),
+  }),
+  read_project_memory: z.object({ decisions: z.number().int().min(0).max(100).optional().describe('How many of the newest decisions to include (default 20)') }),
   suggest_next_actions: z.object({
     suggestions: z
       .array(z.object({ label: z.string().min(1).max(60), prompt: z.string().min(1).max(4000) }))
@@ -191,5 +210,8 @@ export const CoordinatorToolDescriptions: Record<CoordinatorToolName, string> = 
   subscribe_pane_events: 'Follow team leads (paneIds or all). Their status changes reach you as automatic messages. Follow every lead you create.',
   unsubscribe_pane_events: 'Stop following team leads (paneIds or all).',
   notify_user: 'Show a short system notification to the user (only when Quadro is not in focus).',
+  remember_fact: 'Keep a fact in the project memory (at most 50 facts, 8 KB). Quadro gives the facts to new workers by the charter memory policy. Never store a secret.',
+  record_decision: 'Append a decision and its reason to the project decision log (also shown on the project timeline).',
+  read_project_memory: 'Read the project memory: every fact and the newest decisions (default 20), within 16 KB.',
   suggest_next_actions: 'Offer up to 4 short next steps (label + prompt) as buttons under your reply. Replaces the previous ones; an empty list clears them.',
 };

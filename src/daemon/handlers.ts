@@ -48,6 +48,7 @@ import { secretScan } from './rules/secretScan.js';
 import type { HandoffTracker } from './orchestration/handoffTracker.js';
 import type { TeamDone } from './receipts/teamDone.js';
 import type { TaskTokens } from './usage/taskTokens.js';
+import { MemoryError, type ProjectMemoryService } from './memory/projectMemory.js';
 import { readCharter } from './orchestration/charters.js';
 import { teamPillars } from './orchestration/teamPillars.js';
 import { charterTexts, type TeamCharter } from '../shared/teamCharter.js';
@@ -84,6 +85,7 @@ export interface HandlerContext {
   handoffs?: HandoffTracker;
   teamDone?: TeamDone;
   taskTokens?: TaskTokens;
+  memory?: ProjectMemoryService;
 }
 
 export function registerHandlers(ctx: HandlerContext): void {
@@ -423,6 +425,42 @@ export function registerHandlers(ctx: HandlerContext): void {
     need(store.panes.get(paneId), 'pane');
     teamCall((g) => g.release(paneId));
     return teamInfo(paneId);
+  });
+  // Project memory (0.10, G5): Settings → Memória do projeto.
+  const memoryCall = <T>(fn: (m: ProjectMemoryService) => T): T => {
+    if (!ctx.memory) throw new RpcError('INTERNAL', 'project memory is not available');
+    try {
+      return fn(ctx.memory);
+    } catch (e) {
+      if (e instanceof MemoryError) throw new RpcError('BAD_REQUEST', e.message);
+      throw e;
+    }
+  };
+  router.register('memory.get', ({ projectId }) => {
+    need(store.projects.get(projectId), 'project');
+    return memoryCall((m) => m.get(projectId));
+  });
+  router.register('memory.updateFact', ({ projectId, id, text }) => {
+    need(store.projects.get(projectId), 'project');
+    return memoryCall((m) => {
+      m.updateFact(projectId, id, text);
+      return m.get(projectId);
+    });
+  });
+  router.register('memory.deleteFact', ({ projectId, id }) => {
+    need(store.projects.get(projectId), 'project');
+    return memoryCall((m) => {
+      m.deleteFact(projectId, id);
+      return m.get(projectId);
+    });
+  });
+  router.register('memory.exportPreview', ({ projectId }) => {
+    need(store.projects.get(projectId), 'project');
+    return memoryCall((m) => m.exportPreview(projectId));
+  });
+  router.register('memory.exportSave', ({ projectId }) => {
+    need(store.projects.get(projectId), 'project');
+    return memoryCall((m) => m.exportSave(projectId));
   });
   // "Liberar +50%" of a budget hold (0.10, G6): the guard adds half the budget to the task and releases the team.
   router.register('team.releaseBudget', ({ paneId }) => {

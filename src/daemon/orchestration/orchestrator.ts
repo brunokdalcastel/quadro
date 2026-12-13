@@ -26,6 +26,7 @@ import { renderCharter, renderWorkerPreamble, type RoleSpec, type TeamCharter } 
 import { HANDOFF_INSTRUCTION, parseHandoff } from './handoff.js';
 import { criteriaDone, criteriaLine } from '../../shared/criteria.js';
 import { isolateDecision, parallelRefusal, type TeamWorker } from './parallel.js';
+import { MemoryError, type ProjectMemoryService } from '../memory/projectMemory.js';
 import type { ReceiptCriterion } from '../../shared/types.js';
 
 export type OrchestratorErrorCode = 'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'BUSY' | 'QUOTA_HOLD' | 'RETRY_CAP' | 'SECRET_IN_PROMPT' | 'PARALLEL_CAP';
@@ -59,6 +60,8 @@ export interface OrchestratorDeps {
   secrets?: Pick<SecretGate, 'check'>;
   /** Done criteria in the lead's current turn (0.10, G4). */
   criteriaNow?: (leadId: string) => ReceiptCriterion[] | undefined;
+  /** Project memory (0.10, G5): lead tools and what workers get in front of their first instruction. */
+  memory?: ProjectMemoryService;
 }
 
 const TERMINAL_COLS = 120;
@@ -201,6 +204,14 @@ export class Orchestrator {
         return this.getTeamCharter(caller);
       case 'check_done':
         return this.checkDone(caller);
+      case 'remember_fact':
+        return this.memoryCall(caller, (mem, lead) => mem.remember(lead, (a as ToolArgs<'remember_fact'>).text));
+      case 'record_decision': {
+        const d = a as ToolArgs<'record_decision'>;
+        return this.memoryCall(caller, (mem, lead) => mem.decide(lead, d.decision, d.why));
+      }
+      case 'read_project_memory':
+        return this.memoryCall(caller, (mem, lead) => mem.read(lead.projectId, (a as ToolArgs<'read_project_memory'>).decisions));
     }
     return undefined;
   }
@@ -417,6 +428,19 @@ export class Orchestrator {
     }
   }
 
+  /** Memory tools of a team lead (0.10, G5); the coordinator has its own copy in CoordinatorTools. */
+  private memoryCall<T>(caller: Caller, fn: (mem: ProjectMemoryService, lead: Extract<Pane, { kind: 'agent' }>) => T): T {
+    const m = this.master(caller);
+    if (m.config.role !== 'master') fail('FORBIDDEN', 'the project memory tools are for team leads and the coordinator');
+    if (!this.d.memory) fail('BAD_REQUEST', 'project memory is not available');
+    try {
+      return fn(this.d.memory, m);
+    } catch (e) {
+      if (e instanceof MemoryError) fail('BAD_REQUEST', e.message);
+      throw e;
+    }
+  }
+
   /** Done criteria in the lead's current turn (0.10, G4). The rule decides; the lead only reads. */
   private checkDone(caller: Caller) {
     const m = this.master(caller);
@@ -512,7 +536,8 @@ export class Orchestrator {
     this.d.retries?.reset(pane.id);
     this.d.router.broadcast('pane.created', this.d.store.panes.get(pane.id) ?? pane);
     this.d.waits.markSent(pane.id);
-    const preamble = renderWorkerPreamble({ role, ...(charter && { dont: charter.dont }), handoff: HANDOFF_INSTRUCTION });
+    const memory = this.d.memory?.forWorker(m.projectId, a.memory ?? charter?.memory ?? 'facts+decisions');
+    const preamble = renderWorkerPreamble({ role, ...(charter && { dont: charter.dont }), memory, handoff: HANDOFF_INSTRUCTION });
     const prompt = [preamble, a.prompt, worktree ? isolatedBriefing(worktree) : '', a.role !== 'implementer' ? readOnlyBriefing(a.role) : ''].filter(Boolean).join('\n\n');
     try {
       await this.d.agents.send(pane.id, prompt, undefined, messageFrom(m, 'lead'));

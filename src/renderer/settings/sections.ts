@@ -1,6 +1,6 @@
 import type { IconName } from '../components/Icon.js';
 
-export type SettingsSectionId = 'updates' | 'rules';
+export type SettingsSectionId = 'updates' | 'rules' | 'memory';
 
 /** One entry of the settings navigation. New sections are added to `SETTINGS_SECTIONS` only. */
 export interface SettingsSection {
@@ -25,6 +25,13 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     icon: 'wrench',
     title: 'Regras do projeto',
     subtitle: 'Teto de correções, caminhos protegidos e alarmes do projeto ativo.',
+  },
+  {
+    id: 'memory',
+    label: 'Memória do projeto',
+    icon: 'bookmark',
+    title: 'Memória do projeto',
+    subtitle: 'Fatos e decisões que os times guardam e que os workers recebem no começo de cada tarefa.',
   },
 ];
 

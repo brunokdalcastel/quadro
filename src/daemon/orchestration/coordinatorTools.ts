@@ -1,3 +1,4 @@
+import { MemoryError, type ProjectMemoryService } from '../memory/projectMemory.js';
 import {
   CoordinatorToolSchemas,
   isCoordinatorToolName,
@@ -85,6 +86,8 @@ export interface CoordinatorToolsDeps {
   guard?: Pick<TeamLimitGuard, 'isHeld'>;
   /** Model catalog of a CLI; empty when it cannot be read. Defaults to `agents.models`. */
   models?: (kind: HarnessKind) => Promise<string[]>;
+  /** Project memory (0.10, G5). */
+  memory?: ProjectMemoryService;
 }
 
 /**
@@ -144,11 +147,33 @@ export class CoordinatorTools {
         return this.notifyUser(me, a);
       case 'suggest_next_actions':
         return this.suggest(me, a);
+      case 'remember_fact':
+        return this.memoryCall(() => this.memory().remember(me, (a as { text: string }).text));
+      case 'record_decision': {
+        const d = a as { decision: string; why: string };
+        return this.memoryCall(() => this.memory().decide(me, d.decision, d.why));
+      }
+      case 'read_project_memory':
+        return this.memoryCall(() => this.memory().read(me.projectId, (a as { decisions?: number }).decisions));
     }
     return undefined;
   }
 
   // ---- helpers ----------------------------------------------------------------
+
+  private memory(): ProjectMemoryService {
+    if (!this.d.memory) fail('BAD_REQUEST', 'project memory is not available');
+    return this.d.memory;
+  }
+
+  private memoryCall<T>(fn: () => T): T {
+    try {
+      return fn();
+    } catch (e) {
+      if (e instanceof MemoryError) fail('BAD_REQUEST', e.message);
+      throw e;
+    }
+  }
 
   private self(caller: Caller): AgentPane {
     const p = this.d.store.panes.get(caller.paneId);

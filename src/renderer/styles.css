@@ -443,6 +443,14 @@ button.danger:hover:not(:disabled) { border-color: var(--err); color: var(--err)
 .rules-h { margin: 4px 0 0; font-size: 13px; font-weight: 600; }
 .rules-chip { margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; font-size: 10px; color: var(--fg-3); }
 .rules-num { width: 64px; text-align: right; }
+.mem-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mem-log { max-height: 280px; overflow: auto; }
+.mem-item { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; }
+.mem-text { color: var(--fg); white-space: pre-wrap; user-select: text; }
+.mem-why { color: var(--fg-2); user-select: text; }
+.mem-meta { color: var(--fg-3); font-size: 11px; }
+.mem-actions { display: flex; gap: 10px; }
+.mem-preview { max-height: 240px; overflow: auto; margin: 8px 0; padding: 8px; background: var(--inset); border-radius: 6px; font-size: 11px; white-space: pre-wrap; user-select: text; }
 .rules-groups { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .rules-group { width: 100%; display: flex; flex-direction: column; gap: 4px; }
 .rules-group-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
