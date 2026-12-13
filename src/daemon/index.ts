@@ -26,8 +26,9 @@ import { LeadEvents } from './orchestration/leadEvents.js';
 import { Orchestrator } from './orchestration/orchestrator.js';
 import { WaitRegistry } from './orchestration/waits.js';
 import { TeamLimitGuard } from './orchestration/teamLimits.js';
-import { Charters } from './orchestration/charters.js';
+import { Charters, readCharter } from './orchestration/charters.js';
 import { HandoffTracker } from './orchestration/handoffTracker.js';
+import { TeamDone } from './receipts/teamDone.js';
 import { SecretGate } from './rules/secretGate.js';
 import { RetryCap } from './orchestration/retryCap.js';
 import { GuardMonitor } from './rules/guardMonitor.js';
@@ -120,7 +121,8 @@ async function main(): Promise<void> {
   const turnFlags = new TurnFlags();
   const turnFlagger = new TurnFlagger({ store, agents, log, flags: turnFlags, snapshotFor: (id) => snapshots.get(id) });
   const commandLog = new CommandLog({ store, testCommandsFor: (id) => rules.forPane(id).testCommands });
-  const receipts = new Receipts({ store, agents, log, commands: commandLog, flags: turnFlags });
+  const teamDone = new TeamDone({ store, router, log });
+  const receipts = new Receipts({ store, agents, log, commands: commandLog, flags: turnFlags, charterOf: (id) => readCharter(store, id, log), done: teamDone });
   const absence = new AbsenceWatch({ store, router, log, cfgFor: (id) => rules.forPane(id).alarms });
   const secrets = new SecretGate({ store, router, log });
   const charters = new Charters({ store, router, agents, log, secrets });
@@ -128,7 +130,7 @@ async function main(): Promise<void> {
   agents.onEvent((paneId, e) => charters.onAgentEvent(paneId, e));
   const handoffs = new HandoffTracker({ store, router, log });
   agents.onEvent((paneId, e) => handoffs.onAgentEvent(paneId, e));
-  const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries, commands: commandLog, flags: turnFlags, charterOf: (id) => charters.get(id), secrets });
+  const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries, commands: commandLog, flags: turnFlags, charterOf: (id) => charters.get(id), secrets, criteriaNow: (id) => receipts.criteriaNow(id) });
   const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log, guard });
   const leadEvents = new LeadEvents({ store, agents, log, isHeld: (id) => guard.isHeld(id) });
   usage.onUpdate(() => guard.evaluateAll());
@@ -189,7 +191,8 @@ async function main(): Promise<void> {
     }
   });
 
-  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, guardMonitor, rules, indexer, slashCommands, charters, secrets, handoffs, onPaneClosed: (id) => {
+  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, guardMonitor, rules, indexer, slashCommands, charters, secrets, handoffs, teamDone, onPaneClosed: (id) => {
+    teamDone.forget(id);
     handoffs.forget(id);
     recorder.forget(id);
     slashCommands.forget(id);

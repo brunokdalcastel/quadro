@@ -14,6 +14,7 @@ import type { Store } from '../store/index.js';
 import { coordinatorPrompt } from '../orchestration/coordinatorPrompt.js';
 import { masterPrompt } from '../orchestration/masterPrompt.js';
 import { Approvals, type PendingApproval } from './approvals.js';
+import { criteriaLine } from '../../shared/criteria.js';
 
 /** An isolated worker runs in its worktree, at the same subfolder the project has in the repository. */
 export function agentCwd(projectPath: string, worktree: Worktree | undefined): string {
@@ -65,9 +66,10 @@ const TAKEOVER_NOTE =
   'NOTE: you just took over as the lead of a team that already exists. You do not remember the earlier conversation. Before planning anything, call list_workers and list_panes to see the current team and what each member is doing.';
 
 /** Text of a receipt row (what search and the exports see). */
-export function receiptSummary(e: Pick<Extract<AgentEvent, { type: 'receipt' }>, 'commands' | 'more' | 'failed' | 'suspicious'>): string {
+export function receiptSummary(e: Pick<Extract<AgentEvent, { type: 'receipt' }>, 'commands' | 'more' | 'failed' | 'suspicious' | 'criteria'>): string {
   const n = e.commands.length + e.more;
-  const base = `Recibo: ${n} ${n === 1 ? 'comando' : 'comandos'}${e.failed > 0 ? `, ${e.failed} falhou` : ''}`;
+  let base = `Recibo: ${n} ${n === 1 ? 'comando' : 'comandos'}${e.failed > 0 ? `, ${e.failed} falhou` : ''}`;
+  if (e.criteria && e.criteria.length > 0) base = `${base} · ${criteriaLine(e.criteria)}`;
   return e.suspicious && e.suspicious.length > 0 ? `${base} · verde suspeito` : base;
 }
 
@@ -95,7 +97,7 @@ export function transcriptItem(e: AgentEvent): { kind: string; text: string; met
     case 'guard.flag':
       return { kind: 'guardFlag', text: e.rule, meta: { paths: e.paths } };
     case 'receipt':
-      return { kind: 'receipt', text: receiptSummary(e), meta: { commands: e.commands, failed: e.failed, more: e.more, ...(e.suspicious && { suspicious: e.suspicious }) } };
+      return { kind: 'receipt', text: receiptSummary(e), meta: { commands: e.commands, failed: e.failed, more: e.more, ...(e.suspicious && { suspicious: e.suspicious }), ...(e.criteria && { criteria: e.criteria }) } };
     case 'lead.status':
       return { kind: 'leadStatus', text: e.text, meta: { events: e.events, more: e.more } };
     default:

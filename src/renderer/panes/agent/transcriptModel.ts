@@ -1,5 +1,5 @@
 import { TRANSCRIPT_MAX_ITEMS } from '../../../shared/limits.js';
-import { LeadEventSchema, MessageFromSchema, ReceiptCommandSchema, ReceiptSuspiciousSchema, type AgentEvent, type Decision, type LeadEvent, type MessageFrom, type ReceiptCommand, type ReceiptSuspicious } from '../../../shared/types.js';
+import { LeadEventSchema, MessageFromSchema, ReceiptCommandSchema, ReceiptCriterionSchema, ReceiptSuspiciousSchema, type AgentEvent, type Decision, type LeadEvent, type MessageFrom, type ReceiptCommand, type ReceiptCriterion, type ReceiptSuspicious } from '../../../shared/types.js';
 
 interface Base {
   /** Stable React key. */
@@ -17,7 +17,7 @@ export type Item =
   | (Base & { kind: 'error'; text: string })
   | (Base & { kind: 'guard'; rule: string; path: string; released: boolean })
   | (Base & { kind: 'guardFlag'; rule: string; paths: string[] })
-  | (Base & { kind: 'receipt'; commands: ReceiptCommand[]; failed: number; more: number; suspicious: ReceiptSuspicious[] })
+  | (Base & { kind: 'receipt'; commands: ReceiptCommand[]; failed: number; more: number; suspicious: ReceiptSuspicious[]; criteria: ReceiptCriterion[] })
   | (Base & { kind: 'leadStatus'; text: string; events: LeadEvent[]; more: number })
   | (Base & { kind: 'turnEnd'; reason: 'completed' | 'interrupted' | 'error'; durationMs?: number });
 
@@ -132,7 +132,7 @@ export function reduce(items: Item[], e: AgentEvent, ts: number = Date.now(), se
       return cap([...items, { ...base, kind: 'guardFlag', rule: e.rule, paths: e.paths }]);
 
     case 'receipt':
-      return cap([...items, { ...base, kind: 'receipt', commands: e.commands, failed: e.failed, more: e.more, suspicious: e.suspicious ?? [] }]);
+      return cap([...items, { ...base, kind: 'receipt', commands: e.commands, failed: e.failed, more: e.more, suspicious: e.suspicious ?? [], criteria: e.criteria ?? [] }]);
 
     case 'lead.status':
       return cap([...items, { ...base, kind: 'leadStatus', text: e.text, events: e.events, more: e.more }]);
@@ -181,7 +181,8 @@ export function storedToEvent(r: StoredItem): AgentEvent | undefined {
         Array.isArray(v) ? v.flatMap((x) => { const p = s.safeParse(x); return p.success ? [p.data] : []; }) : [];
       const num = (v: unknown): number => (typeof v === 'number' && v >= 0 ? Math.floor(v) : 0);
       const suspicious = list(meta['suspicious'], ReceiptSuspiciousSchema);
-      return { type: 'receipt', commands: list(meta['commands'], ReceiptCommandSchema), failed: num(meta['failed']), more: num(meta['more']), ...(suspicious.length > 0 && { suspicious }) };
+      const criteria = list(meta['criteria'], ReceiptCriterionSchema);
+      return { type: 'receipt', commands: list(meta['commands'], ReceiptCommandSchema), failed: num(meta['failed']), more: num(meta['more']), ...(suspicious.length > 0 && { suspicious }), ...(criteria.length > 0 && { criteria }) };
     }
     case 'leadStatus': {
       const events = Array.isArray(meta['events']) ? meta['events'].flatMap((x) => { const p = LeadEventSchema.safeParse(x); return p.success ? [p.data] : []; }) : [];

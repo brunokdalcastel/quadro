@@ -46,6 +46,8 @@ import { CharterError, type Charters } from './orchestration/charters.js';
 import { SecretError, type SecretGate } from './rules/secretGate.js';
 import { secretScan } from './rules/secretScan.js';
 import type { HandoffTracker } from './orchestration/handoffTracker.js';
+import type { TeamDone } from './receipts/teamDone.js';
+import { readCharter } from './orchestration/charters.js';
 import { teamPillars } from './orchestration/teamPillars.js';
 import { charterTexts, type TeamCharter } from '../shared/teamCharter.js';
 
@@ -79,6 +81,7 @@ export interface HandlerContext {
   /** Secrets refused in prompts (0.10, G7). */
   secrets?: SecretGate;
   handoffs?: HandoffTracker;
+  teamDone?: TeamDone;
 }
 
 export function registerHandlers(ctx: HandlerContext): void {
@@ -399,8 +402,10 @@ export function registerHandlers(ctx: HandlerContext): void {
     const info = teamCall((g) => g.info(paneId));
     const rules = ctx.rules?.forPane(paneId) ?? DEFAULT_RULES;
     const lead = teamOf(store, paneId);
-    const pillars = lead?.config.role === 'master' ? teamPillars(store, lead, rules) : undefined;
-    return { ...info, retryCap: { value: rules.retryCap, source: rules.sources.retryCap }, ...(pillars && { pillars }) };
+    const master = lead?.config.role === 'master' ? lead : undefined;
+    const pillars = master ? teamPillars(store, master, rules) : undefined;
+    const done = master ? ctx.teamDone?.info(master.id, readCharter(store, master.id)) : undefined;
+    return { ...info, retryCap: { value: rules.retryCap, source: rules.sources.retryCap }, ...(pillars && { pillars }), ...(done && { done }) };
   };
   router.register('team.get', ({ paneId }) => {
     need(store.panes.get(paneId), 'pane');
@@ -442,6 +447,15 @@ export function registerHandlers(ctx: HandlerContext): void {
   router.register('secrets.release', ({ paneId }) => {
     need(store.panes.get(paneId), 'pane');
     return { released: ctx.secrets?.release(paneId) ?? false };
+  });
+  router.register('team.checkCriterion', ({ paneId, text, checked }) => {
+    need(store.panes.get(paneId), 'pane');
+    const lead = teamOf(store, paneId);
+    if (!lead || lead.config.role !== 'master') throw new RpcError('BAD_REQUEST', 'o painel não pertence a um time');
+    const charter = readCharter(store, lead.id);
+    if (!charter?.done.some((c) => c.kind === 'check' && c.text === text)) throw new RpcError('BAD_REQUEST', 'esse critério não está na ficha do time');
+    ctx.teamDone?.setChecked(lead.id, text, checked);
+    return teamInfo(paneId);
   });
   router.register('worker.getHandoff', ({ paneId }) => {
     need(store.panes.get(paneId), 'pane');

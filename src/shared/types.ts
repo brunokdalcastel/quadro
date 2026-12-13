@@ -250,6 +250,19 @@ export type ReceiptCommand = z.infer<typeof ReceiptCommandSchema>;
 export const ReceiptSuspiciousSchema = z.object({ rule: z.string(), paths: z.array(z.string()), paneNumber: z.number().int() });
 export type ReceiptSuspicious = z.infer<typeof ReceiptSuspiciousSchema>;
 
+/** State of one done criterion of the team charter in a lead's turn (0.10, G4): the rule decides, not the model. */
+export const CriterionStateSchema = z.enum(['provado', 'provado, mas suspeito', 'falhou', 'não rodou', 'conferir', 'conferido']);
+export type CriterionState = z.infer<typeof CriterionStateSchema>;
+export const ReceiptCriterionSchema = z.object({
+  kind: z.enum(['command', 'check']),
+  text: z.string().max(500),
+  state: CriterionStateSchema,
+  /** Command criteria: the pane and exit code of the command that decided it. */
+  paneNumber: z.number().int().optional(),
+  exitCode: z.number().int().optional(),
+});
+export type ReceiptCriterion = z.infer<typeof ReceiptCriterionSchema>;
+
 export const AgentEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session'), sessionId: z.string(), model: z.string().optional() }),
   z.object({ type: z.literal('status'), status: AgentStatusSchema, detail: z.string().optional() }),
@@ -300,6 +313,8 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
     failed: z.number().int().min(0),
     more: z.number().int().min(0),
     suspicious: z.array(ReceiptSuspiciousSchema).optional(),
+    /** The charter's done criteria in this turn (0.10, G4). */
+    criteria: z.array(ReceiptCriterionSchema).optional(),
   }),
 ]);
 export type AgentEvent = z.infer<typeof AgentEventSchema>;

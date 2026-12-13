@@ -24,6 +24,8 @@ import type { TurnFlags } from '../rules/flagTurn.js';
 import { SecretError, type SecretGate } from '../rules/secretGate.js';
 import { renderCharter, renderWorkerPreamble, type RoleSpec, type TeamCharter } from '../../shared/teamCharter.js';
 import { HANDOFF_INSTRUCTION, parseHandoff } from './handoff.js';
+import { criteriaDone, criteriaLine } from '../../shared/criteria.js';
+import type { ReceiptCriterion } from '../../shared/types.js';
 
 export type OrchestratorErrorCode = 'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'BUSY' | 'QUOTA_HOLD' | 'RETRY_CAP' | 'SECRET_IN_PROMPT' | 'PARALLEL_CAP';
 
@@ -54,6 +56,8 @@ export interface OrchestratorDeps {
   charterOf?: (leadId: string) => TeamCharter | undefined;
   /** Refuses instructions that carry a secret (0.10, G7). */
   secrets?: Pick<SecretGate, 'check'>;
+  /** Done criteria in the lead's current turn (0.10, G4). */
+  criteriaNow?: (leadId: string) => ReceiptCriterion[] | undefined;
 }
 
 const TERMINAL_COLS = 120;
@@ -194,6 +198,8 @@ export class Orchestrator {
         return this.notifyUser(caller, a);
       case 'get_team_charter':
         return this.getTeamCharter(caller);
+      case 'check_done':
+        return this.checkDone(caller);
     }
     return undefined;
   }
@@ -408,6 +414,23 @@ export class Orchestrator {
       if (e instanceof SecretError) fail('SECRET_IN_PROMPT', `SECRET_IN_PROMPT: ${e.message}`);
       throw e;
     }
+  }
+
+  /** Done criteria in the lead's current turn (0.10, G4). The rule decides; the lead only reads. */
+  private checkDone(caller: Caller) {
+    const m = this.master(caller);
+    const items = this.d.criteriaNow?.(m.id);
+    if (!items) return { criteria: [], done: false, hint: 'The team charter has no done criteria.' };
+    const done = criteriaDone(items);
+    const missing = items.filter((i) => i.state !== 'provado' && i.state !== 'conferido');
+    return {
+      criteria: items,
+      done,
+      summary: criteriaLine(items),
+      ...(missing.length > 0 && {
+        hint: 'Not done yet. Run the missing commands (exit code 0) in this turn; "conferir" items are checked by the user in Quadro, so list them in your reply. "provado, mas suspeito" means a protected path was edited in this turn.',
+      }),
+    };
   }
 
   private getTeamCharter(caller: Caller) {

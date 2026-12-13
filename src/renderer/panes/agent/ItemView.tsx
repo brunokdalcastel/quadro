@@ -23,6 +23,8 @@ export interface ItemContext {
   /** Opens a command of a receipt in the pane that ran it, at its transcript row. */
   openCommand?(paneId: string, seq: number | undefined): void;
   guard?: { released: string[]; release(rule: string): void; revertFile(path: string): Promise<void> };
+  /** Check criteria of the team charter marked now, and how to mark one (team leads only, 0.10). */
+  criteria?: { checked: ReadonlySet<string>; check(text: string, checked: boolean): void };
 }
 
 /** One transcript item, the same in agent panes and in the coordinator bar. */
@@ -51,7 +53,7 @@ export function ItemView({ it, ctx }: { it: Item; ctx: ItemContext }) {
     case 'guardFlag':
       return <GuardFlagItem rule={it.rule} paths={it.paths} {...(ctx.guard && { onRevert: ctx.guard.revertFile })} />;
     case 'receipt':
-      return <Receipt commands={it.commands} failed={it.failed} more={it.more} suspicious={it.suspicious} {...(ctx.openCommand && { onOpen: ctx.openCommand })} />;
+      return <Receipt commands={it.commands} failed={it.failed} more={it.more} suspicious={it.suspicious} criteria={it.criteria} {...(ctx.criteria && { checks: ctx.criteria })} {...(ctx.openCommand && { onOpen: ctx.openCommand })} />;
     case 'leadStatus':
       return <LeadStatus text={it.text} events={it.events} more={it.more} onPane={ctx.onPane} />;
     case 'turnEnd':

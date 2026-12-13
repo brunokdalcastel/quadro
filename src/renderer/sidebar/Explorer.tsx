@@ -1,3 +1,4 @@
+import { useTeam } from '../panes/agent/TeamLimitControl.js';
 import { Timeline } from '../timeline/Timeline.js';
 import { TemplatesSection } from './TemplatesSection.js';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
@@ -44,6 +45,18 @@ interface RowProps {
   expanded?: boolean;
   onToggle?: () => void;
   drag?: { onDragStart: () => void; onDrop: () => void };
+}
+
+/** ✓ next to a team whose charter criteria all pass (0.10, G4); only the rule decides, not the lead's text. */
+function LeadDoneMark({ paneId }: { paneId: string }) {
+  const { info } = useTeam(paneId);
+  const done = info?.done;
+  if (!done) return null;
+  return (
+    <span className={`ex-done${done.ready ? ' ready' : ''}`} data-testid="team-done" title={done.line}>
+      {done.ready ? '✓' : `${done.items.filter((i) => i.state === 'provado' || i.state === 'conferido').length}/${done.items.length}`}
+    </span>
+  );
 }
 
 function Row({ pane, projectId, state, depth, busyCount, memberCount, expanded, onToggle, drag }: RowProps) {
@@ -123,6 +136,7 @@ function Row({ pane, projectId, state, depth, busyCount, memberCount, expanded, 
         <span className="ex-title">{pane.title}</span>
       )}
       {workerRoleLabel(pane) && <span className="ex-role">{workerRoleLabel(pane)}</span>}
+      {isLead && <LeadDoneMark paneId={pane.id} />}
       {memberCount !== undefined && memberCount > 0 && !confirming && <span className="ex-count">{memberCount}</span>}
       {!confirming && <span className="ex-num">#{pane.number}</span>}
       {confirming ? (
