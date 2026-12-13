@@ -639,3 +639,6 @@ button.tl-more { cursor: pointer; text-decoration: underline; }
 .pillar-row.ok .pillar-mark { color: var(--ok); }
 .pillar-row.warn .pillar-mark { color: var(--warn); }
 .pillar-row.missing .pillar-mark { color: var(--err); }
+.ag-chip-handoff.ok { color: var(--ok); }
+.ag-chip-handoff.warn { color: var(--warn); }
+.ag-chip-handoff.err { color: var(--err); }

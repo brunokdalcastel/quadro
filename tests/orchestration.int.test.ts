@@ -215,6 +215,23 @@ describe('master orchestration over the real MCP server', () => {
     expect(first?.text).toContain('- Não mexer em src/legacy');
   }, 60_000);
 
+  it('every worker is asked for a handoff; wait results parse it or flag it missing, with the role contract (0.10)', async () => {
+    const leadId = newMaster();
+    store.settings.set(charterKey(leadId), { version: 1, goal: 'x', roles: [{ id: 'impl', title: 'Implementador', workerRole: 'implementer', output: 'arquivos alterados' }] });
+    const m = await mcpFor(leadId);
+    const a = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'fix login [fake:handoff]', roleId: 'impl' });
+    const b = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'say hi' });
+    expect(a.isError, a.raw).toBe(false);
+    const first = store.transcript.list(b.data.workerId, 0, 20).find((i) => i.kind === 'user');
+    expect(first?.text).toContain('## Handoff (required)');
+    const ra = await callTool(m, 'wait_for_worker', { workerId: a.data.workerId, timeoutMs: 20_000 });
+    expect(ra.data.handoff).toEqual({ status: 'partial', delivered: 'src/login.ts', decisions: ['manter a API antiga'], questions: ['posso apagar o arquivo velho?'] });
+    expect(ra.data.contractOutput).toBe('arquivos alterados');
+    const rb = await callTool(m, 'wait_for_worker', { workerId: b.data.workerId, timeoutMs: 20_000 });
+    expect(rb.data.handoffMissing).toBe(true);
+    expect(rb.data.contractOutput).toBeUndefined();
+  }, 60_000);
+
   it('refuses a prompt that carries a secret with SECRET_IN_PROMPT', async () => {
     const m = await mcpFor(newMaster());
     const r = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'use AKIAIOSFODNN7EXAMPLE to deploy' });

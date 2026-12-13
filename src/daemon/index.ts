@@ -27,6 +27,7 @@ import { Orchestrator } from './orchestration/orchestrator.js';
 import { WaitRegistry } from './orchestration/waits.js';
 import { TeamLimitGuard } from './orchestration/teamLimits.js';
 import { Charters } from './orchestration/charters.js';
+import { HandoffTracker } from './orchestration/handoffTracker.js';
 import { SecretGate } from './rules/secretGate.js';
 import { RetryCap } from './orchestration/retryCap.js';
 import { GuardMonitor } from './rules/guardMonitor.js';
@@ -125,6 +126,8 @@ async function main(): Promise<void> {
   const charters = new Charters({ store, router, agents, log, secrets });
   chartersRef = charters;
   agents.onEvent((paneId, e) => charters.onAgentEvent(paneId, e));
+  const handoffs = new HandoffTracker({ store, router, log });
+  agents.onEvent((paneId, e) => handoffs.onAgentEvent(paneId, e));
   const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries, commands: commandLog, flags: turnFlags, charterOf: (id) => charters.get(id), secrets });
   const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log, guard });
   const leadEvents = new LeadEvents({ store, agents, log, isHeld: (id) => guard.isHeld(id) });
@@ -186,7 +189,8 @@ async function main(): Promise<void> {
     }
   });
 
-  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, guardMonitor, rules, indexer, slashCommands, charters, secrets, onPaneClosed: (id) => {
+  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, guardMonitor, rules, indexer, slashCommands, charters, secrets, handoffs, onPaneClosed: (id) => {
+    handoffs.forget(id);
     recorder.forget(id);
     slashCommands.forget(id);
     waits.markClosed(id);

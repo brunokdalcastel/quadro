@@ -23,6 +23,7 @@ import type { CommandLog } from '../receipts/commandLog.js';
 import type { TurnFlags } from '../rules/flagTurn.js';
 import { SecretError, type SecretGate } from '../rules/secretGate.js';
 import { renderCharter, renderWorkerPreamble, type RoleSpec, type TeamCharter } from '../../shared/teamCharter.js';
+import { HANDOFF_INSTRUCTION, parseHandoff } from './handoff.js';
 
 export type OrchestratorErrorCode = 'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'BUSY' | 'QUOTA_HOLD' | 'RETRY_CAP' | 'SECRET_IN_PROMPT' | 'PARALLEL_CAP';
 
@@ -325,8 +326,21 @@ export class Orchestrator {
       ...(edits.length > 0 && { protectedEdits: edits }),
       ...(outcome === 'timeout' && { timedOut: true }),
       ...(outcome === 'closed' && { closed: true }),
+      ...this.handoffInfo(paneId, outcome, st.status, st.lastText),
       ...this.quotaInfo(paneId),
     };
+  }
+
+  /** `handoff` (or `handoffMissing`) of a worker whose turn ended, plus the role's contract output to compare (0.10, G3). */
+  private handoffInfo(paneId: string, outcome: WaitOutcome, status: string, lastText: string) {
+    const pane = this.d.store.panes.get(paneId);
+    const roleId = pane?.kind === 'agent' ? pane.config.roleId : undefined;
+    const lead = pane?.ownerPaneId;
+    const output = roleId !== undefined && lead !== undefined ? this.d.charterOf?.(lead)?.roles.find((r) => r.id === roleId)?.output : undefined;
+    const contract = output ? { contractOutput: output } : {};
+    if (outcome !== 'done' || BUSY_STATUSES.has(status)) return contract;
+    const h = parseHandoff(lastText);
+    return h ? { handoff: h, ...contract } : { handoffMissing: true, ...contract };
   }
 
   /** `quota` field for a worker that hit its CLI's usage limit, with what the lead can do about it. */
@@ -464,7 +478,7 @@ export class Orchestrator {
     this.d.retries?.reset(pane.id);
     this.d.router.broadcast('pane.created', this.d.store.panes.get(pane.id) ?? pane);
     this.d.waits.markSent(pane.id);
-    const preamble = charter ? renderWorkerPreamble({ role, dont: charter.dont, handoff: '' }) : '';
+    const preamble = renderWorkerPreamble({ role, ...(charter && { dont: charter.dont }), handoff: HANDOFF_INSTRUCTION });
     const prompt = [preamble, a.prompt, worktree ? isolatedBriefing(worktree) : '', a.role !== 'implementer' ? readOnlyBriefing(a.role) : ''].filter(Boolean).join('\n\n');
     try {
       await this.d.agents.send(pane.id, prompt, undefined, messageFrom(m, 'lead'));
