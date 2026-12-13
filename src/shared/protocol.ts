@@ -3,6 +3,7 @@ import { ImageAttachmentSchema, imagesBase64Size, MAX_IMAGES, MAX_TOTAL_IMAGES_B
 import { UsageEntrySchema } from './usage.js';
 import { SavedPromptSchema, SavePromptSchema } from './prompts.js';
 import { TeamTemplateSchema } from './teamTemplates.js';
+import { TeamCharterSchema } from './teamCharter.js';
 import { EffectiveRulesSchema, RuleSourceSchema, RulesFileSchema, TeamRulesSchema } from './rules.js';
 import {
   AgentConfigSchema,
@@ -133,6 +134,10 @@ export const TeamInfoSchema = z.object({
 });
 export type TeamInfo = z.infer<typeof TeamInfoSchema>;
 
+/** The team charter of a pane's team (0.10, G1); null when the team has none or the pane has no team lead. */
+export const TeamCharterResultSchema = z.object({ teamId: z.string().nullable(), charter: TeamCharterSchema.nullable() });
+export type TeamCharterResult = z.infer<typeof TeamCharterResultSchema>;
+
 /** The rules of a project: in force, as stored, where they live, and the detected draft (not applied). */
 export const ProjectRulesResultSchema = z.object({
   effective: EffectiveRulesSchema,
@@ -214,6 +219,9 @@ export const Methods = {
   'team.release': { params: z.object({ paneId: z.string() }), result: TeamInfoSchema },
   /** Sets (or with null removes) the team's own rules (the correction cap) over the project's. */
   'team.setRules': { params: z.object({ paneId: z.string(), rules: TeamRulesSchema.nullable() }), result: TeamInfoSchema },
+  /** Team charter (0.10, G1). */
+  'team.getCharter': { params: z.object({ paneId: z.string() }), result: TeamCharterResultSchema },
+  'team.setCharter': { params: z.object({ paneId: z.string(), charter: TeamCharterSchema.nullable() }), result: TeamCharterResultSchema },
   'rules.get': { params: z.object({ projectId: z.string() }), result: ProjectRulesResultSchema },
   /** Stores the project rules (`.quadro/regras.json` with git, the database without) and drops the draft. */
   'rules.save': { params: z.object({ projectId: z.string(), file: RulesFileSchema }), result: ProjectRulesResultSchema },
@@ -332,6 +340,7 @@ export const Methods = {
   },
   'team.renameTemplate': { params: z.object({ id: z.string(), name: z.string().max(200) }), result: TeamTemplateSchema },
   'team.deleteTemplate': { params: Id, result: Empty },
+  'team.setTemplateCharter': { params: z.object({ id: z.string(), charter: TeamCharterSchema.nullable() }), result: TeamTemplateSchema },
   /** The whole current transcript of an agent pane as Markdown, with the suggested file name (C3). */
   'agent.exportMarkdown': { params: z.object({ paneId: z.string() }), result: z.object({ markdown: z.string(), defaultName: z.string() }) },
   /** Slash commands for the composer menu: the pane's own session, else the last list seen for its CLI. */
@@ -420,6 +429,8 @@ export const Topics = {
   'coordinator.suggestions': z.object({ projectId: z.string(), suggestions: z.array(SuggestionSchema) }),
   /** A team's quota hold, limit or held messages changed (B3): its panes reload `team.get`. */
   'team.hold': z.object({ projectId: z.string(), teamId: z.string(), held: z.boolean() }),
+  /** A team's charter changed: its panes reload `team.getCharter` and `team.get`. */
+  'team.charter': z.object({ projectId: z.string(), teamId: z.string() }),
   /** A worker's guard state (correction cap, later released rules) changed: its pane reloads `worker.guard`. */
   'worker.guard': z.object({ projectId: z.string(), paneId: z.string() }),
   /** The rules of a project (file, database, draft or a team adjustment) changed. */

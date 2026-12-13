@@ -58,6 +58,16 @@ export function toolLabel(name: string, input: unknown, paneName?: PaneName): st
       return `Fechou ${pane('terminalId', 'terminal')}`;
     case 'create_note':
       return `Criou a nota "${s(a['title'])}"`;
+    case 'get_team_charter':
+      return 'Leu a ficha do time';
+    case 'check_done':
+      return 'Conferiu os critérios de pronto';
+    case 'remember_fact':
+      return 'Guardou um fato na memória do projeto';
+    case 'record_decision':
+      return 'Registrou uma decisão';
+    case 'read_project_memory':
+      return 'Leu a memória do projeto';
     case 'notify_user':
       return 'Enviou um aviso';
     default:

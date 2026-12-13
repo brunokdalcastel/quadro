@@ -10,7 +10,8 @@ export const KIND_GROUPS = {
   approvals: { label: 'Aprovações', kinds: ['approval.requested', 'approval.resolved'] },
   problems: { label: 'Erros e cota', kinds: ['error', 'quota'] },
   panes: { label: 'Painéis', kinds: ['pane.created', 'pane.closed'] },
-  teams: { label: 'Retenção e travas', kinds: ['team.held', 'team.released', 'retry.capped', 'retry.released', 'rule.blocked', 'rule.flagged', 'rule.released', 'alarm'] },
+  teams: { label: 'Retenção e travas', kinds: ['team.held', 'team.released', 'retry.capped', 'retry.released', 'rule.blocked', 'rule.flagged', 'rule.released', 'alarm', 'secret.blocked', 'secret.released'] },
+  guided: { label: 'Time guiado', kinds: ['charter.updated', 'handoff', 'criterion.checked', 'decision', 'task.tokens', 'team.reviewed'] },
 } as const satisfies Record<string, { label: string; kinds: readonly ProjectEventKind[] }>;
 export type KindGroup = keyof typeof KIND_GROUPS;
 
@@ -112,8 +113,35 @@ export function eventLabel(e: Pick<ProjectEvent, 'kind' | 'data'>): string {
       const n = typeof min === 'number' ? ` há ${min} min` : '';
       return d['alarm'] === 'approval' ? `espera aprovação${n}` : `sem saída${n}`;
     }
+    case 'charter.updated':
+      return 'ficha do time atualizada';
+    case 'handoff': {
+      const status = str(d['status']);
+      if (d['missing'] === true) return 'entregou sem handoff';
+      return status ? `handoff: ${HANDOFF_STATUS[status] ?? status}` : 'handoff';
+    }
+    case 'criterion.checked':
+      return `${d['checked'] === false ? 'desmarcou' : 'marcou'} critério${text ? `: ${short(text)}` : ''}`;
+    case 'decision':
+      return text ? `decisão: ${short(text)}` : 'decisão registrada';
+    case 'task.tokens': {
+      const used = d['used'];
+      const budget = d['budget'];
+      const n = typeof used === 'number' ? used.toLocaleString('pt-BR') : '?';
+      return typeof budget === 'number' ? `tarefa usou ${n} de ${budget.toLocaleString('pt-BR')} tokens` : `tarefa usou ${n} tokens`;
+    }
+    case 'secret.blocked': {
+      const kind = str(d['secret']);
+      return `mensagem barrada: parece ${kind ?? 'um segredo'}`;
+    }
+    case 'secret.released':
+      return 'segredo liberado só esta vez';
+    case 'team.reviewed':
+      return text ? `revisão do time: ${short(text)}` : 'revisão do time feita';
   }
 }
+
+const HANDOFF_STATUS: Record<string, string> = { done: 'pronto', partial: 'parcial', blocked: 'bloqueado' };
 
 /** Tone of the row (colors the icon). */
 export function eventTone(kind: ProjectEventKind): 'ok' | 'warn' | 'bad' | 'muted' {
@@ -122,7 +150,14 @@ export function eventTone(kind: ProjectEventKind): 'ok' | 'warn' | 'bad' | 'mute
     case 'team.released':
     case 'retry.released':
     case 'rule.released':
+    case 'handoff':
+    case 'criterion.checked':
+    case 'team.reviewed':
       return 'ok';
+    case 'secret.blocked':
+      return 'bad';
+    case 'secret.released':
+      return 'warn';
     case 'rule.blocked':
     case 'rule.flagged':
     case 'alarm':

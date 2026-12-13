@@ -39,6 +39,14 @@ const ICON: Record<ProjectEventKind, IconName> = {
   'rule.flagged': 'stop',
   'rule.released': 'play',
   alarm: 'bell',
+  'charter.updated': 'pencil',
+  handoff: 'send',
+  'criterion.checked': 'check',
+  decision: 'bookmark',
+  'task.tokens': 'history',
+  'secret.blocked': 'stop',
+  'secret.released': 'play',
+  'team.reviewed': 'check',
 };
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));

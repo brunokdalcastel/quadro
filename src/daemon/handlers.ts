@@ -24,7 +24,7 @@ import type { RulesService } from './rules/rulesStore.js';
 import { arrangeTeams } from './orchestration/layout.js';
 import { tx } from './store/db.js';
 import { createTeam, duplicateTeam, DuplicateTeamError } from './panes/duplicateTeam.js';
-import { createFromTemplate, deleteTemplate, listTemplates, renameTemplate, saveTemplate, TeamTemplateError } from './panes/teamTemplates.js';
+import { createFromTemplate, deleteTemplate, listTemplates, renameTemplate, saveTemplate, setTemplateCharter, TeamTemplateError } from './panes/teamTemplates.js';
 import { defaultExportName, transcriptToMarkdown } from '../shared/exportMarkdown.js';
 import { TRANSCRIPT_MAX_ITEMS } from '../shared/limits.js';
 import { deletePrompt, getPrompt, listPrompts, PromptLibraryError, savePrompt } from './prompts/promptLibrary.js';
@@ -39,9 +39,10 @@ import {
   resumeConversation,
 } from './orchestration/coordinator.js';
 import { readSuggestions, writeSuggestions } from './orchestration/coordinatorTools.js';
-import type { ExplorerPrefs, ProjectRulesResult, TeamInfo } from '../shared/protocol.js';
+import type { ExplorerPrefs, ProjectRulesResult, TeamCharterResult, TeamInfo } from '../shared/protocol.js';
 import type { SearchIndexer } from './store/searchIndexer.js';
 import type { SlashCommandService } from './agents/slashCommands.js';
+import { CharterError, type Charters } from './orchestration/charters.js';
 
 export interface HandlerContext {
   router: RpcRouter;
@@ -68,6 +69,8 @@ export interface HandlerContext {
   indexer?: SearchIndexer;
   /** Slash commands reported by the agents' CLIs (composer menu). */
   slashCommands?: SlashCommandService;
+  /** Team charters (0.10, G1). */
+  charters?: Charters;
 }
 
 export function registerHandlers(ctx: HandlerContext): void {
@@ -426,6 +429,28 @@ export function registerHandlers(ctx: HandlerContext): void {
     rulesCall((r) => r.setTeamRules(lead.id, rules));
     return teamInfo(paneId);
   });
+  // ---- team charter (0.10, G1) ----
+  const charterResult = (paneId: string): TeamCharterResult => {
+    const teamId = ctx.charters?.leadOf(paneId) ?? null;
+    return { teamId, charter: (teamId && ctx.charters?.get(teamId)) || null };
+  };
+  router.register('team.getCharter', ({ paneId }) => {
+    need(store.panes.get(paneId), 'pane');
+    return charterResult(paneId);
+  });
+  router.register('team.setCharter', async ({ paneId, charter }) => {
+    need(store.panes.get(paneId), 'pane');
+    if (!ctx.charters) throw new RpcError('INTERNAL', 'team charters are not available');
+    try {
+      await ctx.charters.set(paneId, charter);
+    } catch (e) {
+      if (e instanceof CharterError) throw new RpcError('BAD_REQUEST', e.message);
+      if (e instanceof ZodError) throw new RpcError('BAD_REQUEST', e.issues[0]?.message ?? 'ficha inválida');
+      if (e instanceof Error && e.name === 'SecretError') throw new RpcError('BAD_REQUEST', e.message);
+      throw e;
+    }
+    return charterResult(paneId);
+  });
   router.register('rules.get', ({ projectId }) => {
     need(store.projects.get(projectId), 'project');
     return rulesResult(projectId);
@@ -536,6 +561,13 @@ export function registerHandlers(ctx: HandlerContext): void {
   router.register('team.renameTemplate', ({ id, name }) =>
     templateCall(() => {
       const t = renameTemplate(store.settings, id, name);
+      templatesChanged();
+      return t;
+    }),
+  );
+  router.register('team.setTemplateCharter', ({ id, charter }) =>
+    templateCall(() => {
+      const t = setTemplateCharter(store.settings, id, charter);
       templatesChanged();
       return t;
     }),

@@ -3,6 +3,8 @@ import type { AgentManager } from '../agents/agentManager.js';
 import { AGENT_SIZE, placeNear } from '../orchestration/layout.js';
 import type { RpcRouter } from '../server/rpc.js';
 import type { Store } from '../store/index.js';
+import { charterKey } from '../orchestration/charters.js';
+import type { TeamCharter } from '../../shared/teamCharter.js';
 
 type AgentPane = Extract<Pane, { kind: 'agent' }>;
 
@@ -56,9 +58,12 @@ export async function createTeam(
     model?: string | undefined;
     permissionMode?: string | undefined;
     context?: ContextProfile | undefined;
+    /** Team charter (0.10): set before the first message, so the lead receives it with that message. */
+    charter?: TeamCharter | undefined;
   },
 ): Promise<AgentPane> {
   const lead = await startLead(deps, input);
+  if (input.charter !== undefined) deps.store.settings.set(charterKey(lead.id), input.charter);
   if (input.briefing !== undefined) await deps.agents.send(lead.id, input.briefing).catch(() => undefined);
   return deps.store.panes.get(lead.id) as AgentPane;
 }
@@ -96,6 +101,7 @@ export interface WorkerSpec {
   briefing?: string | undefined;
   workerRole?: WorkerRole | undefined;
   context?: ContextProfile | undefined;
+  roleId?: string | undefined;
 }
 
 /**
@@ -123,6 +129,7 @@ export async function spawnWorkers(deps: DuplicateTeamDeps, lead: AgentPane, wor
         ...(w.model !== undefined && { model: w.model }),
         ...(w.briefing !== undefined && { briefing: w.briefing }),
         ...(w.context !== undefined && { context: w.context }),
+        ...(w.roleId !== undefined && { roleId: w.roleId }),
       },
     });
     try {
@@ -181,10 +188,12 @@ export async function duplicateTeam(deps: DuplicateTeamDeps, leadId: string): Pr
     context,
     rect: rectForNewLead(lead.rect, all.map((p) => p.rect)),
   });
+  const charter = deps.store.settings.get<unknown>(charterKey(lead.id));
+  if (charter !== undefined && charter !== null) deps.store.settings.set(charterKey(copy.id), charter);
   const own = await spawnWorkers(
     deps,
     copy,
-    workers.map((w) => ({ agent: w.config.agent, model: w.config.model, permissionMode: w.config.permissionMode, title: w.title, briefing: w.config.briefing, workerRole: w.config.workerRole, context: w.config.context })),
+    workers.map((w) => ({ agent: w.config.agent, model: w.config.model, permissionMode: w.config.permissionMode, title: w.title, briefing: w.config.briefing, workerRole: w.config.workerRole, context: w.config.context, roleId: w.config.roleId })),
   );
 
   if (briefing !== undefined) {

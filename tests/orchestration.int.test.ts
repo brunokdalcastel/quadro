@@ -24,6 +24,8 @@ import { CommandLog } from '../src/daemon/receipts/commandLog.js';
 import { Receipts } from '../src/daemon/receipts/receipts.js';
 import { TurnFlags } from '../src/daemon/rules/flagTurn.js';
 import { resolveRules } from '../src/shared/rules.js';
+import { TOOL_NAMES } from '../src/shared/mcpSchemas.js';
+import { charterKey, readCharter } from '../src/daemon/orchestration/charters.js';
 import { WaitRegistry } from '../src/daemon/orchestration/waits.js';
 import { deletePane } from '../src/daemon/panes/deletePane.js';
 import { PtyManager } from '../src/daemon/pty/ptyManager.js';
@@ -78,7 +80,7 @@ const turnFlags = new TurnFlags();
 const receipts = new Receipts({ store, agents, log: nullLogger, commands: commandLog, flags: turnFlags });
 agents.onEvent((paneId, e, seq) => commandLog.ingest(paneId, e, seq));
 agents.onEvent((paneId, e) => receipts.ingest(paneId, e));
-const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log: nullLogger, retries, commands: commandLog, flags: turnFlags });
+const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log: nullLogger, retries, commands: commandLog, flags: turnFlags, charterOf: (id) => readCharter(store, id) });
 const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log: nullLogger, models: async () => [] });
 const http = createHttpServer({
   token: 'ui-token',
@@ -153,7 +155,8 @@ describe('master orchestration over the real MCP server', () => {
     expect(names).toContain('spawn_worker');
     expect(names).toContain('wait_for_any');
     expect(names).toContain('permission_prompt');
-    expect(names).toHaveLength(18);
+    expect(names).toHaveLength(TOOL_NAMES.length + 1); // + permission_prompt
+    expect(names).toContain('get_team_charter');
 
     const wPane = store.panes.create({
       projectId: project().id,
@@ -182,6 +185,33 @@ describe('master orchestration over the real MCP server', () => {
     // a worker created before roles existed has no workerRole and still starts
     const pane = store.panes.get(plain.data.workerId) as Pane;
     expect(pane.kind === 'agent' && pane.config.workerRole).toBeFalsy();
+  }, 60_000);
+
+  it('team charter: get_team_charter and spawn_worker with a charter role', async () => {
+    const leadId = newMaster();
+    const m = await mcpFor(leadId);
+    const none = await callTool(m, 'get_team_charter');
+    expect(none.data.charter).toBeNull();
+    store.settings.set(charterKey(leadId), {
+      version: 1,
+      goal: 'Cobrir faturas com testes',
+      dont: ['Não mexer em src/legacy'],
+      roles: [{ id: 'rev', title: 'Revisor', workerRole: 'reviewer', output: 'lista de problemas' }],
+    });
+    const got = await callTool(m, 'get_team_charter');
+    expect(got.data.charter.goal).toBe('Cobrir faturas com testes');
+    expect(got.data.text).toContain('## Team charter');
+    const bad = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'x', roleId: 'nope' });
+    expect(bad.isError).toBe(true);
+    expect(bad.raw).toContain('the charter has: rev');
+    const ok = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'review', roleId: 'rev' });
+    expect(ok.isError, ok.raw).toBe(false);
+    expect(ok.data).toMatchObject({ role: 'reviewer', roleId: 'rev' });
+    const cfg = (store.panes.get(ok.data.workerId) as Extract<Pane, { kind: 'agent' }>).config;
+    expect(cfg).toMatchObject({ workerRole: 'reviewer', roleId: 'rev' });
+    const first = store.transcript.list(ok.data.workerId, 0, 20).find((i) => i.kind === 'user');
+    expect(first?.text).toContain('## Your role: Revisor (rev)');
+    expect(first?.text).toContain('- Não mexer em src/legacy');
   }, 60_000);
 
   it('workers start lean; fullContext: true makes a full worker', async () => {
