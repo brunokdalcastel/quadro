@@ -49,6 +49,13 @@ export function useTeam(paneId: string): { info: TeamInfo | undefined; reload: (
       }),
     [paneId, reload],
   );
+  useEffect(
+    () =>
+      daemon.on('team.charter', ({ teamId: id }) => {
+        if (id === teamId.current || id === paneId) reload();
+      }),
+    [paneId, reload],
+  );
   return { info, reload };
 }
 

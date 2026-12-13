@@ -169,4 +169,41 @@ describe('team templates and Markdown export (daemon)', () => {
     const inB = await call<AgentPane[]>('panes.list', { projectId: b.id });
     expect(inB.find((p) => p.ownerPaneId === pane.id)?.config.workerRole).toBe('reviewer');
   }, 60_000);
+
+  it('a guided team starts with its charter, shows the pillars and can be saved as a template (0.10)', async () => {
+    await call('clis.setPath', { kind: 'claude', path: join(root, 'tests', 'fakes', 'fake-claude.mjs') });
+    const a = await call<{ id: string }>('projects.open', { path: projectDir });
+    const charter = {
+      version: 1,
+      goal: 'Corrigir o login',
+      deliverable: 'PR em rascunho',
+      done: [{ kind: 'command', command: 'npm test' }],
+      topology: 'review',
+      roles: [
+        { id: 'implementador', title: 'Implementador', workerRole: 'implementer', output: 'Arquivos alterados' },
+        { id: 'revisor', title: 'Revisor', workerRole: 'reviewer', agent: 'codex', output: 'Problemas ou aprovado' },
+      ],
+      limits: { tokenBudget: 200000 },
+    };
+    const { pane, template } = await call<{ pane: AgentPane; template?: { id: string; charter?: { goal: string } } }>('team.createGuided', {
+      projectId: a.id,
+      agent: 'claude',
+      title: 'Líder guiado',
+      charter,
+      prompt: 'Comece pelo login',
+      saveAs: 'Time guiado',
+    });
+    expect(pane.config.role).toBe('master');
+    expect(template?.charter?.goal).toBe('Corrigir o login');
+    await waitFor(() => turnEnded(pane.id), 20_000, 'guided lead turn.end');
+    const t = await call<{ items: Item[] }>('agent.transcript', { paneId: pane.id });
+    // The transcript keeps what the user wrote; the charter goes to the CLI only.
+    expect(t.items.find((i) => i.kind === 'user')?.text).toBe('Comece pelo login');
+    const info = await call<{ pillars?: { state: string }[] }>('team.get', { paneId: pane.id });
+    expect(info.pillars).toHaveLength(8);
+    expect(info.pillars?.filter((p) => p.state === 'ok')).toHaveLength(8);
+    await expect(
+      call('team.createGuided', { projectId: a.id, agent: 'claude', title: 'x', charter: { version: 1, goal: 'usar a chave AKIAABCDEFGHIJKLMNOP' } }),
+    ).rejects.toThrow(/chave/i);
+  }, 60_000);
 });

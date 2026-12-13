@@ -118,6 +118,15 @@ export const ChangesResultSchema = z.object({
 });
 export type ChangesResult = z.infer<typeof ChangesResultSchema>;
 
+/** One of the 8 pillars of a team (0.10, G2), as `pillarStatus` returns it. */
+export const PillarItemSchema = z.object({
+  id: z.number().int().min(1).max(8),
+  name: z.string(),
+  state: z.enum(['ok', 'atenção', 'falta']),
+  reason: z.string(),
+  step: z.number().int().min(1).max(5),
+});
+
 /** Quota limit state of a pane's team (B3). */
 export const TeamInfoSchema = z.object({
   /** The team lead or coordinator the limit belongs to; null for panes outside a team (solo, terminals). */
@@ -131,6 +140,8 @@ export const TeamInfoSchema = z.object({
   queued: z.array(z.object({ text: z.string(), from: MessageFromSchema.optional(), ts: z.number() })),
   /** Correction cap in force for the team's workers and where it comes from. */
   retryCap: z.object({ value: z.number().int(), source: RuleSourceSchema }),
+  /** The 8 pillars of a team lead (0.10, G2); absent for the coordinator and panes outside a team. */
+  pillars: z.array(PillarItemSchema).optional(),
 });
 export type TeamInfo = z.infer<typeof TeamInfoSchema>;
 
@@ -347,6 +358,19 @@ export const Methods = {
   'team.renameTemplate': { params: z.object({ id: z.string(), name: z.string().max(200) }), result: TeamTemplateSchema },
   'team.deleteTemplate': { params: Id, result: Empty },
   'team.setTemplateCharter': { params: z.object({ id: z.string(), charter: TeamCharterSchema.nullable() }), result: TeamTemplateSchema },
+  /** New team lead with a charter from the guided wizard (0.10, G2); `prompt` is its first message, `saveAs` also saves it as a template. */
+  'team.createGuided': {
+    params: z.object({
+      projectId: z.string(),
+      agent: AgentConfigSchema.shape.agent,
+      model: z.string().max(200).optional(),
+      title: z.string().min(1).max(200),
+      charter: TeamCharterSchema,
+      prompt: z.string().max(20_000).optional(),
+      saveAs: z.string().min(1).max(200).optional(),
+    }),
+    result: z.object({ pane: PaneSchema, template: TeamTemplateSchema.optional() }),
+  },
   /** The whole current transcript of an agent pane as Markdown, with the suggested file name (C3). */
   'agent.exportMarkdown': { params: z.object({ paneId: z.string() }), result: z.object({ markdown: z.string(), defaultName: z.string() }) },
   /** Slash commands for the composer menu: the pane's own session, else the last list seen for its CLI. */

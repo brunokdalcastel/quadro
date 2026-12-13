@@ -607,3 +607,35 @@ button.tl-more { cursor: pointer; text-decoration: underline; }
 .ag-guard-files { flex: 1 1 100%; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; order: 3; }
 .ag-guard-files li { display: flex; align-items: center; gap: 8px; }
 .ag-guard-error { color: var(--danger, var(--warn)); }
+
+/* ---- guided team (0.10, G2) ---- */
+.modal.wizard { width: min(640px, 94vw); max-height: 88vh; }
+.wz-steps { display: flex; flex-wrap: wrap; gap: 4px; }
+.wz-step { font-size: 11px; padding: 2px 8px; border-color: var(--line); color: var(--fg-2); }
+.wz-step.on { color: var(--fg); border-color: var(--accent); }
+.wz-body { display: flex; flex-direction: column; gap: 10px; overflow: auto; padding-right: 4px; }
+.wz-body textarea, .wz-body input, .wz-body select { font: inherit; font-size: 12px; color: var(--fg); background: var(--input); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+.wz-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg); }
+.wz-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wz-kind { font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--bg-3); color: var(--fg-2); }
+.wz-kind.command { color: var(--ok); }
+.wz-x { padding: 0 6px; border-color: transparent; color: var(--fg-3); }
+.wz-add { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-2); }
+.wz-add input { flex: 1; }
+.wz-add input[type='number'] { flex: 0 0 64px; }
+.wz-reason { font-size: 12px; color: var(--accent); }
+.wz-role { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; }
+.wz-role-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.wz-role-head select { flex: 1; }
+.wz-model { width: 110px; }
+.wz-problem { margin: 0; font-size: 12px; color: var(--err); }
+.pillars-chip.full { color: var(--ok); }
+.pillars-pop { width: 340px; gap: 4px; }
+.pillar-row { display: flex; align-items: flex-start; gap: 8px; text-align: left; padding: 4px 6px; border-color: transparent; font-size: 11px; color: var(--fg-2); }
+.pillar-row:hover { background: var(--hover); }
+.pillar-text { display: flex; flex-direction: column; gap: 1px; }
+.pillar-text strong { color: var(--fg); font-weight: 600; }
+.pillar-mark { width: 12px; flex: none; font-weight: 700; text-align: center; }
+.pillar-row.ok .pillar-mark { color: var(--ok); }
+.pillar-row.warn .pillar-mark { color: var(--warn); }
+.pillar-row.missing .pillar-mark { color: var(--err); }
