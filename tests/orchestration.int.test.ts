@@ -232,6 +232,22 @@ describe('master orchestration over the real MCP server', () => {
     expect(rb.data.contractOutput).toBeUndefined();
   }, 60_000);
 
+  it('refuses a worker over the parallel cap with PARALLEL_CAP (0.10)', async () => {
+    const leadId = newMaster();
+    store.settings.set(charterKey(leadId), { version: 1, goal: 'x', limits: { maxParallel: 1 } });
+    const m = await mcpFor(leadId);
+    const a = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'long work [fake:slow]' });
+    expect(a.isError, a.raw).toBe(false);
+    const b = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'more' });
+    expect(b.isError).toBe(true);
+    expect(b.raw).toContain('PARALLEL_CAP');
+    expect(b.raw).toContain(`#${a.data.number}`);
+    const closed = await callTool(m, 'close_worker', { workerId: a.data.workerId });
+    expect(closed.isError, closed.raw).toBe(false);
+    const c = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'more' });
+    expect(c.isError, c.raw).toBe(false);
+  }, 60_000);
+
   it('refuses a prompt that carries a secret with SECRET_IN_PROMPT', async () => {
     const m = await mcpFor(newMaster());
     const r = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'use AKIAIOSFODNN7EXAMPLE to deploy' });

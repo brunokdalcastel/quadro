@@ -29,6 +29,7 @@ import { TeamLimitGuard } from './orchestration/teamLimits.js';
 import { Charters, readCharter } from './orchestration/charters.js';
 import { HandoffTracker } from './orchestration/handoffTracker.js';
 import { TeamDone } from './receipts/teamDone.js';
+import { TaskTokens } from './usage/taskTokens.js';
 import { SecretGate } from './rules/secretGate.js';
 import { RetryCap } from './orchestration/retryCap.js';
 import { GuardMonitor } from './rules/guardMonitor.js';
@@ -112,6 +113,7 @@ async function main(): Promise<void> {
       else coordinatorTools.flushLater(team.id);
     },
     onDeliver: (pane) => waits.markSent(pane.id),
+    extendBudget: (id) => taskTokens.extend(id),
   });
   // Rules in three layers (default, project file, team adjustment) and the correction cap per worker (0.8).
   const rules = new RulesService({ store, router, log });
@@ -130,6 +132,9 @@ async function main(): Promise<void> {
   agents.onEvent((paneId, e) => charters.onAgentEvent(paneId, e));
   const handoffs = new HandoffTracker({ store, router, log });
   agents.onEvent((paneId, e) => handoffs.onAgentEvent(paneId, e));
+  // Tokens per team task and its budget (0.10, G6).
+  const taskTokens = new TaskTokens({ store, router, log, charterOf: (id) => charters.get(id), hold: (id, label) => guard.holdBudget(id, label), notice: (id, text) => agents.notice(id, text) });
+  agents.onEvent((paneId, e) => taskTokens.onAgentEvent(paneId, e));
   const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries, commands: commandLog, flags: turnFlags, charterOf: (id) => charters.get(id), secrets, criteriaNow: (id) => receipts.criteriaNow(id) });
   const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log, guard });
   const leadEvents = new LeadEvents({ store, agents, log, isHeld: (id) => guard.isHeld(id) });
@@ -191,8 +196,9 @@ async function main(): Promise<void> {
     }
   });
 
-  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, guardMonitor, rules, indexer, slashCommands, charters, secrets, handoffs, teamDone, onPaneClosed: (id) => {
+  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, guardMonitor, rules, indexer, slashCommands, charters, secrets, handoffs, teamDone, taskTokens, onPaneClosed: (id) => {
     teamDone.forget(id);
+    taskTokens.forget(id);
     handoffs.forget(id);
     recorder.forget(id);
     slashCommands.forget(id);

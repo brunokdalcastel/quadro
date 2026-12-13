@@ -63,6 +63,13 @@ export function useTeam(paneId: string): { info: TeamInfo | undefined; reload: (
       }),
     [paneId, reload],
   );
+  useEffect(
+    () =>
+      daemon.on('team.tokens', ({ teamId: id }) => {
+        if (id === teamId.current || id === paneId) reload();
+      }),
+    [paneId, reload],
+  );
   return { info, reload };
 }
 
@@ -162,10 +169,11 @@ export function HeldBanner({ paneId, info, onChange }: { paneId: string; info: T
   if (!info) return null;
   const hold = info.hold?.held ? info.hold : undefined;
   if (!hold && info.queued.length === 0) return null;
+  const budget = hold?.reason === 'budget';
   const release = (): void => {
     setBusy(true);
     void daemon
-      .call('team.release', { paneId })
+      .call(budget ? 'team.releaseBudget' : 'team.release', { paneId })
       .then(onChange)
       .catch((e: unknown) => setError(errMsg(e)))
       .finally(() => setBusy(false));
@@ -175,17 +183,18 @@ export function HeldBanner({ paneId, info, onChange }: { paneId: string; info: T
       {hold && (
         <div className="held-band">
           <span>
-            Time pausado pelo limite{hold.label ? ` (${hold.label})` : ''}
+            {budget ? 'Time pausado pelo orçamento da tarefa' : 'Time pausado pelo limite'}
+            {hold.label ? ` (${hold.label})` : ''}
             {hold.resetsAt !== undefined ? ` · libera às ${clockOf(hold.resetsAt)}` : ''}
           </span>
           <button className="primary" disabled={busy} data-testid="held-release" onClick={release}>
-            Liberar
+            {budget ? 'Liberar +50%' : 'Liberar'}
           </button>
         </div>
       )}
       {info.queued.map((m) => (
         <div key={`${m.ts}-${m.text.slice(0, 20)}`} className="held-msg" data-testid="held-msg">
-          <span className="held-badge">retido por limite</span>
+          <span className="held-badge">{budget ? 'retido pelo orçamento' : 'retido por limite'}</span>
           <span className="held-text">{m.text}</span>
         </div>
       ))}

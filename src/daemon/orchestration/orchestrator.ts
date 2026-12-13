@@ -25,6 +25,7 @@ import { SecretError, type SecretGate } from '../rules/secretGate.js';
 import { renderCharter, renderWorkerPreamble, type RoleSpec, type TeamCharter } from '../../shared/teamCharter.js';
 import { HANDOFF_INSTRUCTION, parseHandoff } from './handoff.js';
 import { criteriaDone, criteriaLine } from '../../shared/criteria.js';
+import { isolateDecision, parallelRefusal, type TeamWorker } from './parallel.js';
 import type { ReceiptCriterion } from '../../shared/types.js';
 
 export type OrchestratorErrorCode = 'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'BUSY' | 'QUOTA_HOLD' | 'RETRY_CAP' | 'SECRET_IN_PROMPT' | 'PARALLEL_CAP';
@@ -449,12 +450,16 @@ export class Orchestrator {
 
   private async spawnWorker(caller: Caller, args: ToolArgs<'spawn_worker'>) {
     const m = this.master(caller);
-    if (this.d.guard?.isHeld(m.id)) fail('QUOTA_HOLD', 'team is paused by its quota limit; wait or ask the user to release it');
+    if (this.d.guard?.isHeld(m.id)) fail('QUOTA_HOLD', 'team is paused by its quota limit or task token budget; wait or ask the user to release it');
     this.assertNoSecret(m.id, [args.prompt]);
     const charter = this.d.charterOf?.(m.id);
     const role = this.roleOf(charter, args.roleId);
     // The charter role sets the worker's mode; the model keeps the CLI it chose.
     const a = role ? { ...args, role: role.workerRole } : args;
+    const team = this.teamWorkers(m.id);
+    const refusal = parallelRefusal(team, charter?.limits.maxParallel);
+    if (refusal) fail('PARALLEL_CAP', `PARALLEL_CAP: ${refusal}`);
+    const iso = isolateDecision(charter?.limits.isolate, a.isolate === true, a.role === 'implementer', team);
     const agent: AgentId = a.agent === 'agy' ? 'antigravity' : a.agent;
     if (a.role !== 'implementer' && agent === 'antigravity') {
       fail('BAD_REQUEST', 'antigravity cannot run read-only workers yet; use claude or codex for reviewer/investigator');
@@ -478,17 +483,23 @@ export class Orchestrator {
       },
     });
     let worktree: Worktree | undefined;
-    if (a.isolate) {
+    let isolationSkipped: string | undefined;
+    if (iso.isolate) {
       const project = this.d.store.projects.get(m.projectId);
       try {
         if (!project) fail('NOT_FOUND', 'project not found');
         worktree = await createWorktree(project.path, pane.number, a.title ?? `worker ${pane.number}`);
       } catch (e) {
-        this.d.store.panes.delete(pane.id);
-        if (e instanceof WorktreeError) fail('BAD_REQUEST', `cannot isolate the worker: ${e.message}`);
-        throw e;
+        // Isolation the charter asked for (not the lead) never blocks a worker: without git it runs in the project.
+        if (e instanceof WorktreeError && a.isolate !== true && e.code !== 'GIT_FAILED' && e.code !== 'BAD_PATH') {
+          isolationSkipped = `${iso.reason ?? 'team charter'}, but ${e.message}`;
+        } else {
+          this.d.store.panes.delete(pane.id);
+          if (e instanceof WorktreeError) fail('BAD_REQUEST', `cannot isolate the worker: ${e.message}`);
+          throw e;
+        }
       }
-      this.d.store.panes.update(pane.id, { config: { ...pane.config, worktree } });
+      if (worktree) this.d.store.panes.update(pane.id, { config: { ...pane.config, worktree } });
     }
     // The pane is announced only after the agent runs, so the UI does not auto-start it a second time.
     try {
@@ -509,7 +520,23 @@ export class Orchestrator {
       this.d.waits.markClosed(pane.id);
       fail('BAD_REQUEST', `worker ${pane.number} started but the prompt was not delivered: ${e instanceof Error ? e.message : String(e)}`);
     }
-    return { workerId: pane.id, number: pane.number, role: a.role, ...(role && { roleId: role.id }), ...(this.d.retries && { retryCap: this.d.retries.state(pane.id).retry.cap }), ...(worktree && { worktree: worktree.path, branch: worktree.branch, base: worktree.base }) };
+    return { workerId: pane.id, number: pane.number, role: a.role, ...(role && { roleId: role.id }), ...(this.d.retries && { retryCap: this.d.retries.state(pane.id).retry.cap }), ...(worktree && { worktree: worktree.path, branch: worktree.branch, base: worktree.base }), ...(worktree && iso.isolate && iso.reason !== undefined && { isolated: true, isolatedReason: iso.reason }), ...(isolationSkipped !== undefined && { isolationSkipped }) };
+  }
+
+  /** The lead's workers with their agent status (for the parallel cap and auto isolation). */
+  private teamWorkers(leadId: string): TeamWorker[] {
+    const lead = this.d.store.panes.get(leadId);
+    if (!lead) return [];
+    return this.d.store.panes
+      .listByProject(lead.projectId)
+      .filter((p): p is Extract<Pane, { kind: 'agent' }> => p.kind === 'agent' && p.ownerPaneId === leadId && p.config.role === 'worker')
+      .map((p) => ({
+        id: p.id,
+        number: p.number,
+        title: p.title,
+        status: this.d.agents.isRunning(p.id) ? this.d.agents.state(p.id).status : 'stopped',
+        implementer: p.config.workerRole === undefined,
+      }));
   }
 
   private async sendToWorker(caller: Caller, a: ToolArgs<'send_to_worker'>) {
@@ -519,7 +546,12 @@ export class Orchestrator {
     if (this.d.guard?.isHeld(w.id)) {
       const position = this.d.guard.enqueue(w, a.message, messageFrom(this.master(caller), 'lead'));
       commit();
-      return { workerId: w.id, held: true, position, reason: 'team is paused by its quota limit; the message is delivered when the window resets or the user releases the team' };
+      return { workerId: w.id, held: true, position, reason: 'team is paused by its quota limit or task token budget; the message is delivered when the window resets or the user releases the team' };
+    }
+    if (!BUSY_STATUSES.has(this.d.agents.isRunning(w.id) ? this.d.agents.state(w.id).status : 'stopped')) {
+      const lead = this.master(caller);
+      const refusal = parallelRefusal(this.teamWorkers(lead.id), this.d.charterOf?.(lead.id)?.limits.maxParallel, w.id);
+      if (refusal) fail('PARALLEL_CAP', `PARALLEL_CAP: ${refusal}`);
     }
     if (!this.d.agents.isRunning(w.id)) {
       try {
