@@ -361,7 +361,11 @@ try {
     process.kill(run.app.pid);
     const end = Date.now() + 10_000;
     while (alive(run.app.pid) && Date.now() < end) await sleep(100);
-    await sleep(1000);
+    // Killing main leaves its GPU/utility/renderer children alive for a few seconds on a busy machine, and they
+    // hold the profile lockfile: a new instance started then loses the single-instance lock and quits.
+    const unlock = Date.now() + 15_000;
+    while (existsSync(join(userData, 'lockfile')) && Date.now() < unlock) await sleep(200);
+    await sleep(500);
     if (!alive(daemonInfo.pid)) throw new Error('the daemon died with the window');
     run = await launch();
     cdp = run.cdp;
