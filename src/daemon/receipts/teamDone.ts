@@ -20,6 +20,13 @@ export interface TeamDoneInfo {
  * Where the team stands on its done criteria (0.10, G4): the command states of the last receipt and the checks the
  * user marked. Only the rule decides "done"; the lead's text does not change it.
  */
+export interface CriteriaTally {
+  proved: number;
+  failed: number;
+  notRun: number;
+}
+const tallyKey = (leadId: string): string => `team.criteriaTally.${leadId}`;
+
 export class TeamDone {
   constructor(private readonly d: { store: Pick<Store, 'panes' | 'events' | 'settings'>; router: Pick<RpcRouter, 'broadcast'>; log?: Pick<Logger, 'warn'> }) {}
 
@@ -45,8 +52,26 @@ export class TeamDone {
   /** Keeps the criteria of the receipt just written. */
   saveReceipt(leadId: string, items: ReceiptCriterion[]): void {
     this.d.store.settings.set(doneKey(leadId), items);
+    // Running tally of command criteria for the periodic review (0.10, G8); reset when the team is reviewed.
+    const t = this.tally(leadId);
+    for (const i of items) {
+      if (i.kind !== 'command') continue;
+      if (i.state === 'provado') t.proved++;
+      else if (i.state === 'não rodou') t.notRun++;
+      else t.failed++;
+    }
+    this.d.store.settings.set(tallyKey(leadId), t);
     const lead = this.d.store.panes.get(leadId);
     if (lead) this.d.router.broadcast('team.done', { projectId: lead.projectId, teamId: leadId });
+  }
+
+  /** Command criteria proved, failed (or suspicious) and not run since the last review. */
+  tally(leadId: string): CriteriaTally {
+    return { proved: 0, failed: 0, notRun: 0, ...(this.d.store.settings.get<CriteriaTally>(tallyKey(leadId)) ?? {}) };
+  }
+
+  resetTally(leadId: string): void {
+    this.d.store.settings.delete(tallyKey(leadId));
   }
 
   /** Current state against the charter: command criteria from the last receipt, checks as marked now. */
@@ -64,5 +89,6 @@ export class TeamDone {
   forget(leadId: string): void {
     this.d.store.settings.delete(checksKey(leadId));
     this.d.store.settings.delete(doneKey(leadId));
+    this.d.store.settings.delete(tallyKey(leadId));
   }
 }

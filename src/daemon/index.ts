@@ -31,6 +31,7 @@ import { HandoffTracker } from './orchestration/handoffTracker.js';
 import { TeamDone } from './receipts/teamDone.js';
 import { TaskTokens } from './usage/taskTokens.js';
 import { ProjectMemoryService } from './memory/projectMemory.js';
+import { TeamReviews } from './orchestration/teamReview.js';
 import { SecretGate } from './rules/secretGate.js';
 import { RetryCap } from './orchestration/retryCap.js';
 import { GuardMonitor } from './rules/guardMonitor.js';
@@ -138,6 +139,19 @@ async function main(): Promise<void> {
   agents.onEvent((paneId, e) => taskTokens.onAgentEvent(paneId, e));
   // Project memory (0.10, G5): facts and the decision log, shared by the leads and the coordinator.
   const memory = new ProjectMemoryService({ store, router, log, assertNoSecret: (id, texts) => orchestrator.assertNoSecret(id, texts) });
+  // Periodic review of teams with a charter (0.10, G8).
+  const reviews = new TeamReviews({
+    store,
+    router,
+    log,
+    charterOf: (id) => charters.get(id),
+    criteria: teamDone,
+    notice: (id, text) => agents.notice(id, text),
+    decide: (id, text) => {
+      const lead = store.panes.get(id);
+      if (lead?.kind === 'agent') memory.decide(lead, text, 'revisão do time');
+    },
+  });
   const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries, commands: commandLog, flags: turnFlags, charterOf: (id) => charters.get(id), secrets, criteriaNow: (id) => receipts.criteriaNow(id), memory });
   const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log, guard, memory });
   const leadEvents = new LeadEvents({ store, agents, log, isHeld: (id) => guard.isHeld(id) });
@@ -160,6 +174,7 @@ async function main(): Promise<void> {
     await new Promise<void>((r) => http.close(() => r()));
     usage.stop();
     guard.dispose();
+    reviews.dispose();
     guardMonitor.dispose();
     absence.stop();
     indexer.stop();
@@ -199,7 +214,8 @@ async function main(): Promise<void> {
     }
   });
 
-  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, guardMonitor, rules, indexer, slashCommands, charters, secrets, handoffs, teamDone, taskTokens, memory, onPaneClosed: (id) => {
+  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, guardMonitor, rules, indexer, slashCommands, charters, secrets, handoffs, teamDone, taskTokens, memory, reviews, onPaneClosed: (id) => {
+    reviews.forget(id);
     teamDone.forget(id);
     taskTokens.forget(id);
     handoffs.forget(id);
