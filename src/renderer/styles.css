@@ -348,6 +348,10 @@ button.danger:hover:not(:disabled) { border-color: var(--err); color: var(--err)
 .ag-foot-select option { background: var(--bg-3); color: var(--fg); }
 .ag-foot-sep { width: 1px; height: 14px; background: var(--line); }
 .ag-foot-num { color: var(--fg-3); font-family: var(--font-mono); font-size: 10px; }
+.review-chip { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); }
+.review-pop { width: 320px; display: flex; flex-direction: column; gap: 8px; }
+.review-summary { margin: 0; font-size: 12px; color: var(--fg-2); }
+.review-tips { margin: 0; padding-left: 18px; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
 .ag-foot-task { color: var(--fg-2); font-family: var(--font-mono); font-size: 10px; white-space: nowrap; margin-left: 6px; }
 
 /* lead status (automatic message to the coordinator, §C3) */

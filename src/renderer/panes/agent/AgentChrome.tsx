@@ -11,6 +11,7 @@ import type { TeamInfo } from '../../../shared/protocol.js';
 import { TeamLimitControl } from './TeamLimitControl.js';
 import { TeamRulesControl } from './TeamRulesControl.js';
 import { TeamPillarsControl } from './TeamPillarsControl.js';
+import { TeamReviewControl } from './TeamReviewControl.js';
 import { taskLine } from '../../../shared/tokens.js';
 import { HandoffChip } from './HandoffChip.js';
 import { workerRoleLabel } from '../../sidebar/explorerModel.js';
@@ -282,6 +283,7 @@ export function AgentFooter({ pane, busy, team }: { pane: AgentData; busy: boole
           <TeamLimitControl pane={pane} info={team.info} onChange={team.reload} />
           <TeamRulesControl pane={pane} info={team.info} onChange={team.reload} />
           <TeamPillarsControl pane={pane} info={team.info} onOpen={team.reload} />
+          <TeamReviewControl pane={pane} info={team.info} onChange={team.reload} />
           {team.info?.task && (
             <span className="ag-foot-task" data-testid="task-tokens" title="Tokens da tarefa atual do time (líder e workers): entrada não cacheada, escrita de cache e saída.">
               {taskLine(team.info.task)}

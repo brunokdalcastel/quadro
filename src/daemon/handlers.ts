@@ -49,6 +49,7 @@ import type { HandoffTracker } from './orchestration/handoffTracker.js';
 import type { TeamDone } from './receipts/teamDone.js';
 import type { TaskTokens } from './usage/taskTokens.js';
 import { MemoryError, type ProjectMemoryService } from './memory/projectMemory.js';
+import type { TeamReviews } from './orchestration/teamReview.js';
 import { readCharter } from './orchestration/charters.js';
 import { teamPillars } from './orchestration/teamPillars.js';
 import { charterTexts, type TeamCharter } from '../shared/teamCharter.js';
@@ -86,6 +87,7 @@ export interface HandlerContext {
   teamDone?: TeamDone;
   taskTokens?: TaskTokens;
   memory?: ProjectMemoryService;
+  reviews?: TeamReviews;
 }
 
 export function registerHandlers(ctx: HandlerContext): void {
@@ -410,7 +412,8 @@ export function registerHandlers(ctx: HandlerContext): void {
     const pillars = master ? teamPillars(store, master, rules) : undefined;
     const done = master ? ctx.teamDone?.info(master.id, readCharter(store, master.id)) : undefined;
     const task = master ? ctx.taskTokens?.info(master.id) : undefined;
-    return { ...info, retryCap: { value: rules.retryCap, source: rules.sources.retryCap }, ...(pillars && { pillars }), ...(done && { done }), ...(task && { task }) };
+    const review = master ? ctx.reviews?.info(master.id) : undefined;
+    return { ...info, retryCap: { value: rules.retryCap, source: rules.sources.retryCap }, ...(pillars && { pillars }), ...(done && { done }), ...(task && { task }), ...(review && { review }) };
   };
   router.register('team.get', ({ paneId }) => {
     need(store.panes.get(paneId), 'pane');
@@ -461,6 +464,13 @@ export function registerHandlers(ctx: HandlerContext): void {
   router.register('memory.exportSave', ({ projectId }) => {
     need(store.projects.get(projectId), 'project');
     return memoryCall((m) => m.exportSave(projectId));
+  });
+  router.register('team.markReviewed', ({ paneId, note }) => {
+    need(store.panes.get(paneId), 'pane');
+    const lead = teamOf(store, paneId);
+    if (!lead || lead.config.role !== 'master') throw new RpcError('BAD_REQUEST', 'só times com líder têm revisão');
+    ctx.reviews?.markReviewed(lead.id, note);
+    return teamInfo(paneId);
   });
   // "Liberar +50%" of a budget hold (0.10, G6): the guard adds half the budget to the task and releases the team.
   router.register('team.releaseBudget', ({ paneId }) => {

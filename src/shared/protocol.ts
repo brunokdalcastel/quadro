@@ -159,6 +159,8 @@ export const TeamInfoSchema = z.object({
   done: z.object({ items: z.array(ReceiptCriterionSchema), line: z.string(), ready: z.boolean() }).optional(),
   /** Tokens of the lead's current (or last) task and its budget (0.10, G6); `tokens` null when the CLI reports none. */
   task: TaskTokensSchema.optional(),
+  /** Periodic review of a team with a charter (0.10, G8). */
+  review: z.object({ due: z.boolean(), tasks: z.number().int(), since: z.number(), summary: z.string().optional(), suggestions: z.array(z.string()).optional() }).optional(),
 });
 export type TeamInfo = z.infer<typeof TeamInfoSchema>;
 
@@ -260,6 +262,7 @@ export const Methods = {
   'memory.deleteFact': { params: z.object({ projectId: z.string(), id: z.string() }), result: ProjectMemorySchema },
   'memory.exportPreview': { params: z.object({ projectId: z.string() }), result: z.object({ path: z.string(), content: z.string(), exists: z.boolean() }) },
   'memory.exportSave': { params: z.object({ projectId: z.string() }), result: z.object({ path: z.string() }) },
+  'team.markReviewed': { params: z.object({ paneId: z.string(), note: z.string().max(2000).optional() }), result: TeamInfoSchema },
   'team.releaseBudget': { params: z.object({ paneId: z.string() }), result: TeamInfoSchema },
   'team.checkCriterion': { params: z.object({ paneId: z.string(), text: z.string().min(1).max(500), checked: z.boolean() }), result: TeamInfoSchema },
   /** Last handoff of a worker (0.10, G3); `status` null and `missing` false before its first turn ends. */
@@ -492,6 +495,7 @@ export const Topics = {
   'team.done': z.object({ projectId: z.string(), teamId: z.string() }),
   'team.tokens': z.object({ projectId: z.string(), teamId: z.string() }),
   'memory.changed': z.object({ projectId: z.string() }),
+  'team.review': z.object({ projectId: z.string(), teamId: z.string() }),
   /** A worker's turn ended: its handoff status, or `missing` (0.10, G3). */
   'worker.handoff': z.object({ projectId: z.string(), paneId: z.string(), status: HandoffStatusSchema.nullable(), missing: z.boolean() }),
   /** A worker's guard state (correction cap, later released rules) changed: its pane reloads `worker.guard`. */
