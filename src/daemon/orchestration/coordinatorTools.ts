@@ -4,7 +4,8 @@ import {
   type CoordinatorToolArgs,
   type CoordinatorToolName,
 } from '../../shared/mcpSchemas.js';
-import type { AgentConfig, AgentEvent, AgentId, MessageFrom, Pane } from '../../shared/types.js';
+import type { AgentConfig, AgentEvent, AgentId, MessageFrom, Pane } from '../../shared/types.js';
+
 import { messageFrom } from './messageFrom.js';
 import { modelProblem } from '../agents/modelCatalog.js';
 import type { AgentManager } from '../agents/agentManager.js';
@@ -291,6 +292,7 @@ export class CoordinatorTools {
 
   private async createTeamLead(me: AgentPane, a: CoordinatorToolArgs<'create_team_lead'>) {
     const agent: AgentId = a.agent === undefined ? me.config.agent : a.agent === 'agy' ? 'antigravity' : a.agent;
+    this.d.orchestrator.assertNoSecret(me.id, [a.prompt]);
     await this.checkModel(agent, a.model);
     const existing = this.d.store.panes.listVisible(me.projectId).map((p) => p.rect);
     const rect = placeTeamLead(existing);
@@ -321,6 +323,7 @@ export class CoordinatorTools {
 
   private async sendMessage(me: AgentPane, a: CoordinatorToolArgs<'send_message'>) {
     const l = this.lead(me, a.leadId);
+    this.d.orchestrator.assertNoSecret(me.id, [a.message]);
     const held = this.d.guard?.isHeld(l.id) === true;
     if (held || this.busy(l.id) || this.queued(l.id) > 0) {
       const position = pushLeadMessage(this.d.store.settings, me.projectId, l.id, a.message);

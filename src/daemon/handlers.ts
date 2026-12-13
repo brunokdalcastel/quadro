@@ -43,6 +43,7 @@ import type { ExplorerPrefs, ProjectRulesResult, TeamCharterResult, TeamInfo } f
 import type { SearchIndexer } from './store/searchIndexer.js';
 import type { SlashCommandService } from './agents/slashCommands.js';
 import { CharterError, type Charters } from './orchestration/charters.js';
+import { SecretError, type SecretGate } from './rules/secretGate.js';
 
 export interface HandlerContext {
   router: RpcRouter;
@@ -71,6 +72,8 @@ export interface HandlerContext {
   slashCommands?: SlashCommandService;
   /** Team charters (0.10, G1). */
   charters?: Charters;
+  /** Secrets refused in prompts (0.10, G7). */
+  secrets?: SecretGate;
 }
 
 export function registerHandlers(ctx: HandlerContext): void {
@@ -429,6 +432,10 @@ export function registerHandlers(ctx: HandlerContext): void {
     rulesCall((r) => r.setTeamRules(lead.id, rules));
     return teamInfo(paneId);
   });
+  router.register('secrets.release', ({ paneId }) => {
+    need(store.panes.get(paneId), 'pane');
+    return { released: ctx.secrets?.release(paneId) ?? false };
+  });
   // ---- team charter (0.10, G1) ----
   const charterResult = (paneId: string): TeamCharterResult => {
     const teamId = ctx.charters?.leadOf(paneId) ?? null;
@@ -446,7 +453,7 @@ export function registerHandlers(ctx: HandlerContext): void {
     } catch (e) {
       if (e instanceof CharterError) throw new RpcError('BAD_REQUEST', e.message);
       if (e instanceof ZodError) throw new RpcError('BAD_REQUEST', e.issues[0]?.message ?? 'ficha inválida');
-      if (e instanceof Error && e.name === 'SecretError') throw new RpcError('BAD_REQUEST', e.message);
+      if (e instanceof SecretError) throw new RpcError('BAD_REQUEST', `a ficha parece ter ${e.hit.label} (começa com "${e.hit.preview}"); tire o segredo do texto`);
       throw e;
     }
     return charterResult(paneId);

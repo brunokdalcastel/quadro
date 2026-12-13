@@ -27,6 +27,7 @@ import { Orchestrator } from './orchestration/orchestrator.js';
 import { WaitRegistry } from './orchestration/waits.js';
 import { TeamLimitGuard } from './orchestration/teamLimits.js';
 import { Charters } from './orchestration/charters.js';
+import { SecretGate } from './rules/secretGate.js';
 import { RetryCap } from './orchestration/retryCap.js';
 import { GuardMonitor } from './rules/guardMonitor.js';
 import { TurnFlagger, TurnFlags } from './rules/flagTurn.js';
@@ -120,10 +121,11 @@ async function main(): Promise<void> {
   const commandLog = new CommandLog({ store, testCommandsFor: (id) => rules.forPane(id).testCommands });
   const receipts = new Receipts({ store, agents, log, commands: commandLog, flags: turnFlags });
   const absence = new AbsenceWatch({ store, router, log, cfgFor: (id) => rules.forPane(id).alarms });
-  const charters = new Charters({ store, router, agents, log });
+  const secrets = new SecretGate({ store, router, log });
+  const charters = new Charters({ store, router, agents, log, secrets });
   chartersRef = charters;
   agents.onEvent((paneId, e) => charters.onAgentEvent(paneId, e));
-  const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries, commands: commandLog, flags: turnFlags, charterOf: (id) => charters.get(id) });
+  const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries, commands: commandLog, flags: turnFlags, charterOf: (id) => charters.get(id), secrets });
   const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log, guard });
   const leadEvents = new LeadEvents({ store, agents, log, isHeld: (id) => guard.isHeld(id) });
   usage.onUpdate(() => guard.evaluateAll());
@@ -184,7 +186,7 @@ async function main(): Promise<void> {
     }
   });
 
-  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, guardMonitor, rules, indexer, slashCommands, charters, onPaneClosed: (id) => {
+  registerHandlers({ router, store, pty, agents, usage, startedAt, resume: new ResumeTracker(startedAt), requestShutdown: () => void shutdown('rpc'), snapshots, guard, retries, guardMonitor, rules, indexer, slashCommands, charters, secrets, onPaneClosed: (id) => {
     recorder.forget(id);
     slashCommands.forget(id);
     waits.markClosed(id);
@@ -197,6 +199,7 @@ async function main(): Promise<void> {
     absence.forget(id);
     rules.forgetPane(id);
     charters.forget(id);
+    secrets.forget(id);
   } });
 
   port = await listenLoopback(http);

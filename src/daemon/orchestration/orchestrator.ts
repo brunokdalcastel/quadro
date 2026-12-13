@@ -21,9 +21,10 @@ import { canControl, type Caller } from './permissions.js';
 import { WaitRegistry, type WaitOutcome } from './waits.js';
 import type { CommandLog } from '../receipts/commandLog.js';
 import type { TurnFlags } from '../rules/flagTurn.js';
+import { SecretError, type SecretGate } from '../rules/secretGate.js';
 import { renderCharter, renderWorkerPreamble, type RoleSpec, type TeamCharter } from '../../shared/teamCharter.js';
 
-export type OrchestratorErrorCode = 'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'BUSY' | 'QUOTA_HOLD' | 'RETRY_CAP';
+export type OrchestratorErrorCode = 'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'BUSY' | 'QUOTA_HOLD' | 'RETRY_CAP' | 'SECRET_IN_PROMPT' | 'PARALLEL_CAP';
 
 export class OrchestratorError extends Error {
   constructor(
@@ -50,6 +51,8 @@ export interface OrchestratorDeps {
   flags?: Pick<TurnFlags, 'since'>;
   /** Team charter of a lead (0.10, G1). */
   charterOf?: (leadId: string) => TeamCharter | undefined;
+  /** Refuses instructions that carry a secret (0.10, G7). */
+  secrets?: Pick<SecretGate, 'check'>;
 }
 
 const TERMINAL_COLS = 120;
@@ -383,6 +386,16 @@ export class Orchestrator {
     }
   }
 
+  /** Refuses (SECRET_IN_PROMPT) a text that looks like it carries a secret; shared with the coordinator tools. */
+  assertNoSecret(callerPaneId: string, texts: readonly string[]): void {
+    try {
+      this.d.secrets?.check(callerPaneId, texts);
+    } catch (e) {
+      if (e instanceof SecretError) fail('SECRET_IN_PROMPT', `SECRET_IN_PROMPT: ${e.message}`);
+      throw e;
+    }
+  }
+
   private getTeamCharter(caller: Caller) {
     const charter = this.d.charterOf?.(this.master(caller).id);
     if (!charter) return { charter: null, hint: 'The user has not set a team charter for this team. Plan as usual.' };
@@ -400,6 +413,7 @@ export class Orchestrator {
   private async spawnWorker(caller: Caller, args: ToolArgs<'spawn_worker'>) {
     const m = this.master(caller);
     if (this.d.guard?.isHeld(m.id)) fail('QUOTA_HOLD', 'team is paused by its quota limit; wait or ask the user to release it');
+    this.assertNoSecret(m.id, [args.prompt]);
     const charter = this.d.charterOf?.(m.id);
     const role = this.roleOf(charter, args.roleId);
     // The charter role sets the worker's mode; the model keeps the CLI it chose.
@@ -463,6 +477,7 @@ export class Orchestrator {
 
   private async sendToWorker(caller: Caller, a: ToolArgs<'send_to_worker'>) {
     const w = this.owned(caller, a.workerId, 'agent');
+    this.assertNoSecret(caller.paneId, [a.message]);
     const commit = this.d.retries ? capped(() => this.d.retries!.beforeSend(w)) : () => undefined;
     if (this.d.guard?.isHeld(w.id)) {
       const position = this.d.guard.enqueue(w, a.message, messageFrom(this.master(caller), 'lead'));

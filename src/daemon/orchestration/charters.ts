@@ -6,6 +6,7 @@ import type { RpcRouter } from '../server/rpc.js';
 import type { Store } from '../store/index.js';
 import { tryRecordEvent } from '../store/projectEvents.js';
 import { teamOf } from './teamLimits.js';
+import type { SecretGate } from '../rules/secretGate.js';
 
 /** Team charter (0.10, G1): stored per lead, delivered once per version in front of the lead's next message. */
 
@@ -39,7 +40,7 @@ export interface ChartersDeps {
   agents: Pick<AgentManager, 'isRunning' | 'state' | 'send'>;
   log: Logger;
   /** Refuses a text that looks like a secret (G7); throws. */
-  checkSecret?: (callerPaneId: string, texts: string[]) => void;
+  secrets?: Pick<SecretGate, 'check'>;
 }
 
 export class Charters {
@@ -76,7 +77,8 @@ export class Charters {
       return undefined;
     }
     const charter = TeamCharterSchema.parse(input);
-    this.d.checkSecret?.(lead.id, charterTexts(charter));
+    // Typed in the UI: the user fixes the text, there is nothing to release.
+    this.d.secrets?.check(lead.id, charterTexts(charter), { releasable: false });
     this.d.store.settings.set(charterKey(lead.id), charter);
     this.changed(lead);
     await this.deliver(lead.id);

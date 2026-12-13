@@ -2,6 +2,7 @@ import type { SettingsSectionId } from '../settings/sections.js';
 import { create } from 'zustand';
 import type { UsageEntry } from '../../shared/usage.js';
 import type { TeamTemplate } from '../../shared/teamTemplates.js';
+import type { NoticeMethod } from '../../shared/protocol.js';
 import type { AgentStatus, CreatePane, Group, Pane, Project, Rect, Viewport } from '../../shared/types.js';
 import { DEFAULT_VIEWPORT } from '../../shared/types.js';
 import { arrangeGrid } from '../canvas/arrange.js';
@@ -11,7 +12,7 @@ import { clearUnread, nextUnread } from '../sidebar/explorerModel.js';
 
 /** A transcript item to bring into view (global search): by `seq`, or else the newest row with all `terms`. */
 /** A button a notice carries (the daemon's `notify` action). */
-export type NoticeAction = { label: string; method: 'worker.releaseRetry'; paneId: string };
+export type NoticeAction = { label: string; method: NoticeMethod; paneId: string };
 
 export interface RevealRequest {
   paneId: string;
