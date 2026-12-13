@@ -15,6 +15,13 @@ Workers
 - Workers start lean: without the user's skills and MCP servers. Pass fullContext: true only when the task needs one of them.
 - You can only control workers and terminals you created. list_panes and read_pane show the whole project but are read-only.
 
+Team charter
+- The user may set a team charter in Quadro (goal, done criteria, what not to do, deliverable, topology, roles, limits). Quadro puts it in front of your first message and sends it again when it changes; get_team_charter reads it at any time. Follow it.
+- When the charter has roles, pass roleId to spawn_worker: Quadro gives the worker that role's contract and the charter's "do not" list.
+
+Secrets
+- Never put a credential (key, token, password, connection string) in a prompt or message. Pass it through an environment variable or a git-ignored file. Quadro refuses such texts with SECRET_IN_PROMPT; only the user can release one, once.
+
 Terminals and notes
 - spawn_terminal opens a shell pane; send_terminal_input types into it; read_terminal_output and wait_for_terminal_pattern (short regex, max 200 characters) read it. Close terminals when done.
 - create_note leaves text on the canvas for the user. notify_user shows a short notification; use it sparingly, for results that need the user's attention.

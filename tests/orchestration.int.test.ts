@@ -26,6 +26,7 @@ import { TurnFlags } from '../src/daemon/rules/flagTurn.js';
 import { resolveRules } from '../src/shared/rules.js';
 import { TOOL_NAMES } from '../src/shared/mcpSchemas.js';
 import { charterKey, readCharter } from '../src/daemon/orchestration/charters.js';
+import { SecretGate } from '../src/daemon/rules/secretGate.js';
 import { WaitRegistry } from '../src/daemon/orchestration/waits.js';
 import { deletePane } from '../src/daemon/panes/deletePane.js';
 import { PtyManager } from '../src/daemon/pty/ptyManager.js';
@@ -80,7 +81,7 @@ const turnFlags = new TurnFlags();
 const receipts = new Receipts({ store, agents, log: nullLogger, commands: commandLog, flags: turnFlags });
 agents.onEvent((paneId, e, seq) => commandLog.ingest(paneId, e, seq));
 agents.onEvent((paneId, e) => receipts.ingest(paneId, e));
-const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log: nullLogger, retries, commands: commandLog, flags: turnFlags, charterOf: (id) => readCharter(store, id) });
+const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log: nullLogger, retries, commands: commandLog, flags: turnFlags, charterOf: (id) => readCharter(store, id), secrets: new SecretGate({ store, router, log: nullLogger }) });
 const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log: nullLogger, models: async () => [] });
 const http = createHttpServer({
   token: 'ui-token',
@@ -212,6 +213,14 @@ describe('master orchestration over the real MCP server', () => {
     const first = store.transcript.list(ok.data.workerId, 0, 20).find((i) => i.kind === 'user');
     expect(first?.text).toContain('## Your role: Revisor (rev)');
     expect(first?.text).toContain('- Não mexer em src/legacy');
+  }, 60_000);
+
+  it('refuses a prompt that carries a secret with SECRET_IN_PROMPT', async () => {
+    const m = await mcpFor(newMaster());
+    const r = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'use AKIAIOSFODNN7EXAMPLE to deploy' });
+    expect(r.isError).toBe(true);
+    expect(r.raw).toContain('SECRET_IN_PROMPT');
+    expect(r.raw).not.toContain('IOSFODNN7');
   }, 60_000);
 
   it('workers start lean; fullContext: true makes a full worker', async () => {

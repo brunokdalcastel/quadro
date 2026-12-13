@@ -134,6 +134,10 @@ export const TeamInfoSchema = z.object({
 });
 export type TeamInfo = z.infer<typeof TeamInfoSchema>;
 
+/** RPCs a notice button may call; each takes `{ paneId }`. */
+export const NoticeMethodSchema = z.enum(['worker.releaseRetry', 'secrets.release']);
+export type NoticeMethod = z.infer<typeof NoticeMethodSchema>;
+
 /** The team charter of a pane's team (0.10, G1); null when the team has none or the pane has no team lead. */
 export const TeamCharterResultSchema = z.object({ teamId: z.string().nullable(), charter: TeamCharterSchema.nullable() });
 export type TeamCharterResult = z.infer<typeof TeamCharterResultSchema>;
@@ -220,6 +224,8 @@ export const Methods = {
   /** Sets (or with null removes) the team's own rules (the correction cap) over the project's. */
   'team.setRules': { params: z.object({ paneId: z.string(), rules: TeamRulesSchema.nullable() }), result: TeamInfoSchema },
   /** Team charter (0.10, G1). */
+  /** "Liberar só esta vez": the pane's last text refused for carrying a secret passes once (0.10, G7). */
+  'secrets.release': { params: z.object({ paneId: z.string() }), result: z.object({ released: z.boolean() }) },
   'team.getCharter': { params: z.object({ paneId: z.string() }), result: TeamCharterResultSchema },
   'team.setCharter': { params: z.object({ paneId: z.string(), charter: TeamCharterSchema.nullable() }), result: TeamCharterResultSchema },
   'rules.get': { params: z.object({ projectId: z.string() }), result: ProjectRulesResultSchema },
@@ -421,7 +427,7 @@ export const Topics = {
     paneId: z.string().optional(),
     message: z.string(),
     /** A button the in-app notice shows (the Windows toast ignores it). */
-    action: z.object({ label: z.string(), method: z.literal('worker.releaseRetry'), paneId: z.string() }).optional(),
+    action: z.object({ label: z.string(), method: NoticeMethodSchema, paneId: z.string() }).optional(),
   }),
   /** The coordinator asked to show panes: activate the project, select and frame them. */
   'pane.focus': z.object({ projectId: z.string(), paneIds: z.array(z.string()) }),
