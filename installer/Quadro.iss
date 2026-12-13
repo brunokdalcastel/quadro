@@ -37,6 +37,11 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 DeleteData=Apagar também os dados do Quadro (%1)?%n%nEscolha "Não" para manter projetos, notas e conversas numa reinstalação.
 StopFailed=Não foi possível fechar o Quadro. Feche-o pela bandeja (Sair, Encerrar tudo) e rode o instalador de novo.
 
+[InstallDelete]
+; An upgrade must not keep files from the previous version: the app checks resources\node against the
+; manifest shipped with it and refuses to start when a stale file is left there.
+Type: filesandordirs; Name: "{app}\resources"
+
 [Files]
 Source: "..\dist\win-unpacked\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 

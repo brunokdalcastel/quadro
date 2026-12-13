@@ -1,6 +1,6 @@
 # Guia de uso do Quadro
 
-Versão 0.10.0. Este guia mostra como usar o Quadro no dia a dia. A instalação está no [README](../README.md); atualizações e onde ficam os dados, em [Arquitetura](Arquitetura.md).
+Versão 0.10.1. Este guia mostra como usar o Quadro no dia a dia. A instalação está no [README](../README.md); atualizações e onde ficam os dados, em [Arquitetura](Arquitetura.md).
 
 ## Sumário
 
