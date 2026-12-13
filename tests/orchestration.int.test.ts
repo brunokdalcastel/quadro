@@ -1,3 +1,4 @@
+import { ProjectMemoryService } from '../src/daemon/memory/projectMemory.js';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -81,7 +82,7 @@ const turnFlags = new TurnFlags();
 const receipts = new Receipts({ store, agents, log: nullLogger, commands: commandLog, flags: turnFlags });
 agents.onEvent((paneId, e, seq) => commandLog.ingest(paneId, e, seq));
 agents.onEvent((paneId, e) => receipts.ingest(paneId, e));
-const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log: nullLogger, retries, commands: commandLog, flags: turnFlags, charterOf: (id) => readCharter(store, id), secrets: new SecretGate({ store, router, log: nullLogger }) });
+const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log: nullLogger, retries, commands: commandLog, flags: turnFlags, charterOf: (id) => readCharter(store, id), secrets: new SecretGate({ store, router, log: nullLogger }), memory: new ProjectMemoryService({ store, router, assertNoSecret: (id, texts) => orchestrator.assertNoSecret(id, texts) }) });
 const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log: nullLogger, models: async () => [] });
 const http = createHttpServer({
   token: 'ui-token',
@@ -246,6 +247,24 @@ describe('master orchestration over the real MCP server', () => {
     expect(closed.isError, closed.raw).toBe(false);
     const c = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'more' });
     expect(c.isError, c.raw).toBe(false);
+  }, 60_000);
+
+  it('a lead keeps facts and decisions; new workers get them in front of their first instruction (0.10)', async () => {
+    const m = await mcpFor(newMaster());
+    const f = await callTool(m, 'remember_fact', { text: 'Os testes rodam com npm test' });
+    expect(f.isError, f.raw).toBe(false);
+    const d = await callTool(m, 'record_decision', { decision: 'Usar zod 4', why: 'já está no projeto' });
+    expect(d.isError, d.raw).toBe(false);
+    const r = await callTool(m, 'read_project_memory', {});
+    expect(r.data.memory).toContain('Usar zod 4');
+    const s = await callTool(m, 'remember_fact', { text: 'token ghp_abcdefghijklmnopqrstuvwxyz0123456789' });
+    expect(s.raw).toContain('SECRET_IN_PROMPT');
+    const w = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'work' });
+    const lean = await callTool(m, 'spawn_worker', { agent: 'claude', prompt: 'work', memory: 'none' });
+    const first = (id: string) => store.transcript.list(id, 0, 20).find((i) => i.kind === 'user')?.text ?? '';
+    expect(first(w.data.workerId)).toContain('## Project memory');
+    expect(first(w.data.workerId)).toContain('Os testes rodam com npm test');
+    expect(first(lean.data.workerId)).not.toContain('## Project memory');
   }, 60_000);
 
   it('refuses a prompt that carries a secret with SECRET_IN_PROMPT', async () => {
@@ -584,7 +603,8 @@ describe('project coordinator over the real MCP server', () => {
     expect(names).toContain('create_team_lead');
     expect(names).toContain('suggest_next_actions');
     expect(names).not.toContain('spawn_worker');
-    expect(names).toHaveLength(15); // 14 tools + permission_prompt
+    expect(names).toContain('remember_fact'); // project memory (0.10)
+    expect(names).toHaveLength(18); // 17 tools + permission_prompt
 
     const m = await mcpFor(newMaster());
     expect((await m.listTools()).tools.map((t) => t.name)).not.toContain('create_team_lead');

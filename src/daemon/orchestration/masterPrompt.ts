@@ -26,6 +26,10 @@ Handoff
 - Questions in the handoff: answer them, or ask the user, before you send the worker back to redo anything.
 - Status blocked: say so in your reply to the user, with what blocks it.
 
+Project memory
+- remember_fact keeps a short fact that every future task in this project should know (a convention, a path, a constraint). record_decision appends a decision and its reason to the project's decision log. read_project_memory reads both.
+- Quadro gives new workers the facts (and the newest decisions) by the charter memory policy; spawn_worker memory overrides it for one worker. Workers do not call these tools: ask them in their handoff and record what matters yourself.
+
 Secrets
 - Never put a credential (key, token, password, connection string) in a prompt or message. Pass it through an environment variable or a git-ignored file. Quadro refuses such texts with SECRET_IN_PROMPT; only the user can release one, once.
 

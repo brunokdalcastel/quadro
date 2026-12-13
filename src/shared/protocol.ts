@@ -1,3 +1,4 @@
+import { ProjectMemorySchema } from './projectMemory.js';
 import { z } from 'zod';
 import { ImageAttachmentSchema, imagesBase64Size, MAX_IMAGES, MAX_TOTAL_IMAGES_BASE64 } from './images.js';
 import { UsageEntrySchema } from './usage.js';
@@ -254,6 +255,11 @@ export const Methods = {
   /** "Liberar só esta vez": the pane's last text refused for carrying a secret passes once (0.10, G7). */
   'secrets.release': { params: z.object({ paneId: z.string() }), result: z.object({ released: z.boolean() }) },
   /** Marks or unmarks a check criterion of the team's charter (0.10, G4). */
+  'memory.get': { params: z.object({ projectId: z.string() }), result: ProjectMemorySchema },
+  'memory.updateFact': { params: z.object({ projectId: z.string(), id: z.string(), text: z.string().min(1).max(2000) }), result: ProjectMemorySchema },
+  'memory.deleteFact': { params: z.object({ projectId: z.string(), id: z.string() }), result: ProjectMemorySchema },
+  'memory.exportPreview': { params: z.object({ projectId: z.string() }), result: z.object({ path: z.string(), content: z.string(), exists: z.boolean() }) },
+  'memory.exportSave': { params: z.object({ projectId: z.string() }), result: z.object({ path: z.string() }) },
   'team.releaseBudget': { params: z.object({ paneId: z.string() }), result: TeamInfoSchema },
   'team.checkCriterion': { params: z.object({ paneId: z.string(), text: z.string().min(1).max(500), checked: z.boolean() }), result: TeamInfoSchema },
   /** Last handoff of a worker (0.10, G3); `status` null and `missing` false before its first turn ends. */
@@ -485,6 +491,7 @@ export const Topics = {
   /** The done criteria of a team changed (receipt or a check marked) (0.10, G4). */
   'team.done': z.object({ projectId: z.string(), teamId: z.string() }),
   'team.tokens': z.object({ projectId: z.string(), teamId: z.string() }),
+  'memory.changed': z.object({ projectId: z.string() }),
   /** A worker's turn ended: its handoff status, or `missing` (0.10, G3). */
   'worker.handoff': z.object({ projectId: z.string(), paneId: z.string(), status: HandoffStatusSchema.nullable(), missing: z.boolean() }),
   /** A worker's guard state (correction cap, later released rules) changed: its pane reloads `worker.guard`. */

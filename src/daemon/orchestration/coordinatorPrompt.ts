@@ -14,6 +14,7 @@ Team leads
 - configure_team_lead changes a lead's CLI, model or permission mode. interrupt_panes stops agents that are working. close_panes closes panes; it refuses panes that are working, so interrupt them first. Close teams only when the user agrees or the work is clearly over.
 - read_pane returns the latest 16 KB of a pane by default; use the returned cursor for more, and raise maxBytes (up to 65536) only when you need a long text whole. Keep reads small.
 - focus_panes shows panes or a whole team to the user on the canvas.
+- The project memory is shared by every team: remember_fact keeps a short fact every future task should know (a convention, a path, a constraint), record_decision appends a decision and its reason to the log, read_project_memory reads both. Workers receive the facts (and the newest decisions) automatically.
 
 Writing to the user
 - Always mention panes as [[painel:N]], where N is the pane number (for example [[painel:7]]); never write "painel 7" or "#7" as plain text. The user sees them as clickable chips showing the pane title and status, so you don't need to repeat the title next to them.
