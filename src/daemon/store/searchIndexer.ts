@@ -53,9 +53,16 @@ export class SearchIndexer {
     };
     const table: Record<Source, string> = { transcript: 'transcript', archive: 'transcript_archive', notes: 'notes' };
     this.select = mapSources((s) => db.prepare(textSql[s]));
-    this.del = mapSources((s) => db.prepare(`DELETE FROM ${FTS[s]} WHERE rowid = ?`));
-    this.ins = mapSources((s) => db.prepare(`INSERT INTO ${FTS[s]}(rowid, text) VALUES (?, ?)`));
-    this.merge = mapSources((s) => db.prepare(`INSERT INTO ${FTS[s]}(${FTS[s]}, rank) VALUES ('merge', ${MERGE_PAGES})`));
+    // FTS5 writes can leave the connection's last insert rowid at an internal segment id above 2^53, which
+    // node:sqlite refuses to return as a number from run(): read it as a BigInt (the value itself is unused).
+    const write = (sql: string) => {
+      const st = db.prepare(sql);
+      st.setReadBigInts(true);
+      return st;
+    };
+    this.del = mapSources((s) => write(`DELETE FROM ${FTS[s]} WHERE rowid = ?`));
+    this.ins = mapSources((s) => write(`INSERT INTO ${FTS[s]}(rowid, text) VALUES (?, ?)`));
+    this.merge = mapSources((s) => write(`INSERT INTO ${FTS[s]}(${FTS[s]}, rank) VALUES ('merge', ${MERGE_PAGES})`));
     const indexed = (s: Source) => (s === 'notes' ? '' : ` AND kind IN ('user', 'text', 'error')`);
     const count = mapSources((s) => db.prepare(`SELECT COUNT(*) AS c FROM ${table[s]} WHERE rowid <= ?${indexed(s)}`));
     this.total = SOURCES.reduce((n, s) => n + (this.cursors[s] ? ((count[s].get(this.cursors[s] as number) as Row)['c'] as number) : 0), 0);

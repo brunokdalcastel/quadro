@@ -74,9 +74,9 @@ afterAll(async () => {
     daemon.kill();
     await new Promise((r) => daemon.once('exit', r));
   }
-  rmSync(dataDir, { recursive: true, force: true });
-  rmSync(projectDir, { recursive: true, force: true });
-  rmSync(otherDir, { recursive: true, force: true });
+  rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  rmSync(projectDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  rmSync(otherDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 type AgentPane = { id: string; number: number; title: string; projectId: string; ownerPaneId?: string; config: { agent: string; role: string; permissionMode: string; model?: string; briefing?: string; workerRole?: string } };
