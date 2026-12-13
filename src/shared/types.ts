@@ -212,6 +212,8 @@ export const TeamHoldSchema = z.object({
   resetsAt: z.number().optional(),
   /** The user released it: do not hold again until this window resets (or, without `until`, until usage drops). */
   released: z.object({ until: z.number().optional() }).optional(),
+  /** What holds the team: the quota limit (0.8, default) or the task's token budget (0.10, G6). */
+  reason: z.enum(['quota', 'budget']).optional(),
 });
 export type TeamHold = z.infer<typeof TeamHoldSchema>;
 

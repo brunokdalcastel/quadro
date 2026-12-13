@@ -82,6 +82,8 @@ export interface TeamLimitGuardDeps {
   onRelease?: (team: AgentPane) => void;
   /** A held message is about to reach a worker (the lead's waits must see the new turn). */
   onDeliver?: (pane: AgentPane) => void;
+  /** "Liberar +50%" on a budget hold: adds half the budget to the current task (0.10, G6). */
+  extendBudget?: (teamId: string) => void;
   now?: () => number;
 }
 
@@ -143,6 +145,7 @@ export class TeamLimitGuard {
     if (limit === null) {
       this.d.store.settings.delete(limitKey(paneId));
       const h = readHold(this.d.store, paneId);
+      if (h?.reason === 'budget') return this.broadcast(p); // the budget hold is not the quota limit's
       this.d.store.settings.delete(holdKey(paneId));
       if (h?.held) this.afterRelease(p);
       else this.broadcast(p);
@@ -152,7 +155,7 @@ export class TeamLimitGuard {
     this.d.store.settings.set(limitKey(paneId), limit);
     // A new limit starts fresh: an earlier release does not carry over.
     const h = readHold(this.d.store, paneId);
-    if (h && !h.held) this.d.store.settings.delete(holdKey(paneId));
+    if (h && !h.held && h.reason !== 'budget') this.d.store.settings.delete(holdKey(paneId));
     this.broadcast(p);
     this.evaluate(p);
   }
@@ -163,9 +166,42 @@ export class TeamLimitGuard {
     if (!team) throw new TeamLimitError('o painel não pertence a um time');
     const h = readHold(this.d.store, team.id);
     if (!h?.held) return;
+    if (h.reason === 'budget') {
+      this.d.extendBudget?.(team.id);
+      this.d.store.settings.delete(holdKey(team.id));
+      this.d.log.info('team budget released by the user (+50%)', { teamId: team.id });
+      this.afterRelease(team, { reason: 'budget' });
+      return;
+    }
     this.d.store.settings.set(holdKey(team.id), { ...h, held: false, released: h.resetsAt !== undefined ? { until: h.resetsAt } : {} } satisfies TeamHold);
     this.d.log.info('team released by the user', { teamId: team.id });
     this.afterRelease(team);
+  }
+
+  /**
+   * Holds the team because its task reached the token budget (0.10, G6). Same mechanism as the quota limit: the turn
+   * in progress goes on, new turns are held and spawn_worker is refused. Only the user releases it (+50%).
+   */
+  holdBudget(teamId: string, label: string): void {
+    const team = teamOf(this.d.store, teamId);
+    if (!team || readHold(this.d.store, team.id)?.held) return;
+    const h: TeamHold = { held: true, since: this.now(), windowId: 'budget', label, reason: 'budget' };
+    this.d.store.settings.set(holdKey(team.id), h);
+    this.d.log.info('team held by its token budget', { teamId: team.id, label });
+    this.d.router.broadcast('notify', {
+      projectId: team.projectId,
+      paneId: team.id,
+      message: `"${team.title}" pausado pelo orçamento da tarefa (${label}). Novos turnos ficam retidos até você liberar.`,
+      action: { label: 'Liberar +50%', method: 'team.releaseBudget', paneId: team.id },
+    });
+    try {
+      this.d.agents.notice(team.id, `⏸ Time pausado pelo orçamento da tarefa (${label}). O turno em andamento continua; mensagens novas ficam retidas.`);
+    } catch (e) {
+      this.d.log.warn('hold notice failed', { err: e instanceof Error ? e.message : String(e) });
+    }
+    this.d.report?.(team, { kind: 'held', text: `orçamento da tarefa (${label})` });
+    tryRecordEvent(this.d.store, this.d.log, team, 'team.held', { label, reason: 'budget' }, this.now());
+    this.broadcast(team);
   }
 
   /** Queues a message for `target` while its team is held; returns its position. */
@@ -203,6 +239,7 @@ export class TeamLimitGuard {
     const now = this.now();
     const windows = this.windowsOf(limit.agent);
     const hold = readHold(this.d.store, team.id);
+    if (hold?.reason === 'budget') return; // the quota never releases a budget hold
     const w = windows.find((x) => x.id === limit.windowId);
     // Usage dropped under the limit: a past release is no longer needed.
     if (hold && !hold.held && hold.released && w && windowUsed(w, now) < limit.threshold) this.d.store.settings.delete(holdKey(team.id));
@@ -239,9 +276,9 @@ export class TeamLimitGuard {
     this.broadcast(team);
   }
 
-  private afterRelease(team: AgentPane): void {
+  private afterRelease(team: AgentPane, data: Record<string, unknown> = {}): void {
     this.broadcast(team);
-    tryRecordEvent(this.d.store, this.d.log, team, 'team.released', {}, this.now());
+    tryRecordEvent(this.d.store, this.d.log, team, 'team.released', data, this.now());
     try {
       this.d.agents.notice(team.id, '▶ Time liberado: as mensagens retidas seguem agora.');
     } catch {

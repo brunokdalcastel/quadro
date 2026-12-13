@@ -4,6 +4,7 @@ export const masterPrompt = `You are a team lead (the "master" agent) in a canva
 Workers
 - spawn_worker starts a worker (claude, codex or antigravity) with a first instruction and returns at once. Give each worker a self-contained task: it does not see your conversation.
 - Workers run in parallel. After spawning several, call wait_for_any with their ids instead of looping or polling; it returns the first worker that finished and its last message. Call it again for the rest.
+- At most 3 workers of a team can be busy at the same time (the team charter can change this). Above that, spawn_worker and send_to_worker fail with PARALLEL_CAP and list the busy workers: wait with wait_for_any before opening another one. The team charter can also isolate a second implementer working at the same time; the spawn result then says isolated: true (or isolationSkipped when the project has no git).
 - wait_for_worker blocks on one worker. A timeout is not an error: the result says timedOut and the worker keeps running; wait again or interrupt_worker.
 - send_to_worker sends a follow-up to an idle worker (it fails with BUSY while the worker is working).
 - read_worker_output reads the full transcript in pages. Always pass the returned nextCursor to continue; never ask for everything at once.

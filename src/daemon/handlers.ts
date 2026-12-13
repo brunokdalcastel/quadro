@@ -47,6 +47,7 @@ import { SecretError, type SecretGate } from './rules/secretGate.js';
 import { secretScan } from './rules/secretScan.js';
 import type { HandoffTracker } from './orchestration/handoffTracker.js';
 import type { TeamDone } from './receipts/teamDone.js';
+import type { TaskTokens } from './usage/taskTokens.js';
 import { readCharter } from './orchestration/charters.js';
 import { teamPillars } from './orchestration/teamPillars.js';
 import { charterTexts, type TeamCharter } from '../shared/teamCharter.js';
@@ -82,6 +83,7 @@ export interface HandlerContext {
   secrets?: SecretGate;
   handoffs?: HandoffTracker;
   teamDone?: TeamDone;
+  taskTokens?: TaskTokens;
 }
 
 export function registerHandlers(ctx: HandlerContext): void {
@@ -405,7 +407,8 @@ export function registerHandlers(ctx: HandlerContext): void {
     const master = lead?.config.role === 'master' ? lead : undefined;
     const pillars = master ? teamPillars(store, master, rules) : undefined;
     const done = master ? ctx.teamDone?.info(master.id, readCharter(store, master.id)) : undefined;
-    return { ...info, retryCap: { value: rules.retryCap, source: rules.sources.retryCap }, ...(pillars && { pillars }), ...(done && { done }) };
+    const task = master ? ctx.taskTokens?.info(master.id) : undefined;
+    return { ...info, retryCap: { value: rules.retryCap, source: rules.sources.retryCap }, ...(pillars && { pillars }), ...(done && { done }), ...(task && { task }) };
   };
   router.register('team.get', ({ paneId }) => {
     need(store.panes.get(paneId), 'pane');
@@ -417,6 +420,12 @@ export function registerHandlers(ctx: HandlerContext): void {
     return teamInfo(paneId);
   });
   router.register('team.release', ({ paneId }) => {
+    need(store.panes.get(paneId), 'pane');
+    teamCall((g) => g.release(paneId));
+    return teamInfo(paneId);
+  });
+  // "Liberar +50%" of a budget hold (0.10, G6): the guard adds half the budget to the task and releases the team.
+  router.register('team.releaseBudget', ({ paneId }) => {
     need(store.panes.get(paneId), 'pane');
     teamCall((g) => g.release(paneId));
     return teamInfo(paneId);

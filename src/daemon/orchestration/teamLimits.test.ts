@@ -248,3 +248,37 @@ describe('TeamLimitGuard', () => {
     expect(readHeldQueue(store.settings, projectId)).toEqual({});
   });
 });
+
+describe('TeamLimitGuard budget hold (0.10, G6)', () => {
+  it('holds by budget, the quota never releases it, and Liberar +50% extends and releases', async () => {
+    const extended: string[] = [];
+    const store = createStore(openDb(':memory:'));
+    const router = new RpcRouter(nullLogger);
+    const topics: { topic: string; data: any }[] = [];
+    router.addConnection({ send: (t) => topics.push(JSON.parse(t) as { topic: string; data: unknown }) });
+    const agents = new FakeAgents();
+    let entries: UsageEntry[] = [];
+    const guard = new TeamLimitGuard({ store, router, agents: agents as unknown as AgentManager, usage: { list: () => entries }, log: nullLogger, extendBudget: (id) => extended.push(id), now: () => NOW });
+    const projectId = store.projects.open('C:\\proj').id;
+    const lead = addPane(store, projectId, 'master');
+    const worker = addPane(store, projectId, 'worker', lead.id);
+    guard.setLimit(lead.id, limit);
+    guard.holdBudget(lead.id, '300 mil de 300 mil tokens');
+    expect(readHold(store, lead.id)).toMatchObject({ held: true, reason: 'budget' });
+    expect(guard.isHeld(worker.id)).toBe(true);
+    const notice = topics.find((t) => t.topic === 'notify');
+    expect(notice?.data.action).toEqual({ label: 'Liberar +50%', method: 'team.releaseBudget', paneId: lead.id });
+    // Quota under the limit does not release a budget hold; removing the quota limit does not either.
+    entries = [{ agent: 'claude', kind: 'quota', windows: [win(0.1)], updatedAt: NOW }];
+    guard.evaluateAll();
+    guard.setLimit(lead.id, null);
+    expect(guard.isHeld(lead.id)).toBe(true);
+    guard.enqueue(worker, 'next');
+    guard.release(lead.id);
+    expect(extended).toEqual([lead.id]);
+    expect(readHold(store, lead.id)).toBeUndefined();
+    expect(store.events.list(projectId, { kinds: ['team.released'] })[0]?.data).toMatchObject({ reason: 'budget' });
+    await tick();
+    expect(agents.sent.map((m) => m.text)).toEqual(['next']);
+  });
+});

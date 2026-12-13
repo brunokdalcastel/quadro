@@ -131,6 +131,15 @@ export const PillarItemSchema = z.object({
 });
 
 /** Quota limit state of a pane's team (B3). */
+/** Tokens of a team task (0.10, G6). */
+export const TaskTokensSchema = z.object({
+  tokens: z.number().int().nonnegative().nullable(),
+  budget: z.number().int().positive().optional(),
+  active: z.boolean(),
+  from: z.number(),
+});
+export type TaskTokens = z.infer<typeof TaskTokensSchema>;
+
 export const TeamInfoSchema = z.object({
   /** The team lead or coordinator the limit belongs to; null for panes outside a team (solo, terminals). */
   teamId: z.string().nullable(),
@@ -147,11 +156,13 @@ export const TeamInfoSchema = z.object({
   pillars: z.array(PillarItemSchema).optional(),
   /** Done criteria of the charter (0.10, G4): last receipt plus the checks marked; `ready` only when all pass. */
   done: z.object({ items: z.array(ReceiptCriterionSchema), line: z.string(), ready: z.boolean() }).optional(),
+  /** Tokens of the lead's current (or last) task and its budget (0.10, G6); `tokens` null when the CLI reports none. */
+  task: TaskTokensSchema.optional(),
 });
 export type TeamInfo = z.infer<typeof TeamInfoSchema>;
 
 /** RPCs a notice button may call; each takes `{ paneId }`. */
-export const NoticeMethodSchema = z.enum(['worker.releaseRetry', 'secrets.release']);
+export const NoticeMethodSchema = z.enum(['worker.releaseRetry', 'secrets.release', 'team.releaseBudget']);
 export type NoticeMethod = z.infer<typeof NoticeMethodSchema>;
 
 /** The team charter of a pane's team (0.10, G1); null when the team has none or the pane has no team lead. */
@@ -243,6 +254,7 @@ export const Methods = {
   /** "Liberar só esta vez": the pane's last text refused for carrying a secret passes once (0.10, G7). */
   'secrets.release': { params: z.object({ paneId: z.string() }), result: z.object({ released: z.boolean() }) },
   /** Marks or unmarks a check criterion of the team's charter (0.10, G4). */
+  'team.releaseBudget': { params: z.object({ paneId: z.string() }), result: TeamInfoSchema },
   'team.checkCriterion': { params: z.object({ paneId: z.string(), text: z.string().min(1).max(500), checked: z.boolean() }), result: TeamInfoSchema },
   /** Last handoff of a worker (0.10, G3); `status` null and `missing` false before its first turn ends. */
   'worker.getHandoff': { params: z.object({ paneId: z.string() }), result: z.object({ status: HandoffStatusSchema.nullable(), missing: z.boolean() }) },
@@ -472,6 +484,7 @@ export const Topics = {
   'team.charter': z.object({ projectId: z.string(), teamId: z.string() }),
   /** The done criteria of a team changed (receipt or a check marked) (0.10, G4). */
   'team.done': z.object({ projectId: z.string(), teamId: z.string() }),
+  'team.tokens': z.object({ projectId: z.string(), teamId: z.string() }),
   /** A worker's turn ended: its handoff status, or `missing` (0.10, G3). */
   'worker.handoff': z.object({ projectId: z.string(), paneId: z.string(), status: HandoffStatusSchema.nullable(), missing: z.boolean() }),
   /** A worker's guard state (correction cap, later released rules) changed: its pane reloads `worker.guard`. */
