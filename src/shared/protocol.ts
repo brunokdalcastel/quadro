@@ -118,6 +118,8 @@ export const ChangesResultSchema = z.object({
 });
 export type ChangesResult = z.infer<typeof ChangesResultSchema>;
 
+export const HandoffStatusSchema = z.enum(['done', 'partial', 'blocked']);
+
 /** One of the 8 pillars of a team (0.10, G2), as `pillarStatus` returns it. */
 export const PillarItemSchema = z.object({
   id: z.number().int().min(1).max(8),
@@ -237,6 +239,8 @@ export const Methods = {
   /** Team charter (0.10, G1). */
   /** "Liberar só esta vez": the pane's last text refused for carrying a secret passes once (0.10, G7). */
   'secrets.release': { params: z.object({ paneId: z.string() }), result: z.object({ released: z.boolean() }) },
+  /** Last handoff of a worker (0.10, G3); `status` null and `missing` false before its first turn ends. */
+  'worker.getHandoff': { params: z.object({ paneId: z.string() }), result: z.object({ status: HandoffStatusSchema.nullable(), missing: z.boolean() }) },
   'team.getCharter': { params: z.object({ paneId: z.string() }), result: TeamCharterResultSchema },
   'team.setCharter': { params: z.object({ paneId: z.string(), charter: TeamCharterSchema.nullable() }), result: TeamCharterResultSchema },
   'rules.get': { params: z.object({ projectId: z.string() }), result: ProjectRulesResultSchema },
@@ -461,6 +465,8 @@ export const Topics = {
   'team.hold': z.object({ projectId: z.string(), teamId: z.string(), held: z.boolean() }),
   /** A team's charter changed: its panes reload `team.getCharter` and `team.get`. */
   'team.charter': z.object({ projectId: z.string(), teamId: z.string() }),
+  /** A worker's turn ended: its handoff status, or `missing` (0.10, G3). */
+  'worker.handoff': z.object({ projectId: z.string(), paneId: z.string(), status: HandoffStatusSchema.nullable(), missing: z.boolean() }),
   /** A worker's guard state (correction cap, later released rules) changed: its pane reloads `worker.guard`. */
   'worker.guard': z.object({ projectId: z.string(), paneId: z.string() }),
   /** The rules of a project (file, database, draft or a team adjustment) changed. */

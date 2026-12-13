@@ -90,7 +90,7 @@ export const ToolDescriptions: Record<ToolName, string> = {
   read_pane: 'Read a pane: note body, terminal screen text, or a summarized agent transcript. Output is capped at 16 KB by default (maxBytes up to 64 KB); use the returned cursor to continue.',
   spawn_worker: 'Create a worker agent next to you and give it its first instruction. Returns immediately; use wait_for_worker or wait_for_any for the result.',
   send_to_worker: 'Send a follow-up message to one of your workers. Fails with BUSY while the worker is still working.',
-  wait_for_worker: 'Block until a worker finishes its current turn (or the timeout passes). Returns its status and last message (capped at 16 KB; lastTextTruncated says it was cut).',
+  wait_for_worker: 'Block until a worker finishes its current turn (or the timeout passes). Returns its status and last message (capped at 16 KB; lastTextTruncated says it was cut), plus its parsed handoff or handoffMissing.',
   wait_for_any: 'Block until the first of several workers finishes its turn (or the timeout passes). Prefer this over polling.',
   read_worker_output: 'Read a worker transcript from a cursor. Output is capped at 16 KB by default (maxBytes up to 64 KB); call again with nextCursor to continue.',
   list_workers: 'List your workers with their current status.',

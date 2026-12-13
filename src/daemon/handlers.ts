@@ -45,6 +45,7 @@ import type { SlashCommandService } from './agents/slashCommands.js';
 import { CharterError, type Charters } from './orchestration/charters.js';
 import { SecretError, type SecretGate } from './rules/secretGate.js';
 import { secretScan } from './rules/secretScan.js';
+import type { HandoffTracker } from './orchestration/handoffTracker.js';
 import { teamPillars } from './orchestration/teamPillars.js';
 import { charterTexts, type TeamCharter } from '../shared/teamCharter.js';
 
@@ -77,6 +78,7 @@ export interface HandlerContext {
   charters?: Charters;
   /** Secrets refused in prompts (0.10, G7). */
   secrets?: SecretGate;
+  handoffs?: HandoffTracker;
 }
 
 export function registerHandlers(ctx: HandlerContext): void {
@@ -440,6 +442,11 @@ export function registerHandlers(ctx: HandlerContext): void {
   router.register('secrets.release', ({ paneId }) => {
     need(store.panes.get(paneId), 'pane');
     return { released: ctx.secrets?.release(paneId) ?? false };
+  });
+  router.register('worker.getHandoff', ({ paneId }) => {
+    need(store.panes.get(paneId), 'pane');
+    const h = ctx.handoffs?.get(paneId);
+    return { status: h?.status ?? null, missing: h?.missing ?? false };
   });
   // ---- team charter (0.10, G1) ----
   const charterResult = (paneId: string): TeamCharterResult => {

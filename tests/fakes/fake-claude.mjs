@@ -6,6 +6,7 @@
 //  - quota / quotaerr  report the 5 h window at 95% (turn completes) / 100% (turn fails with the limit text)
 //  - denied  tries to Edit tests/billing.test.ts and gets Claude's deny-rule refusal back (protected paths, 0.8)
 //  - bash    runs `npm test` through Bash, which fails with the CLI's "Exit code 3" text (command receipt, 0.8)
+//  - handoff ends with a '## Handoff' block (status partial, one decision, one question)
 //  - edit    rewrites base.txt and creates fake-new.txt in its cwd ("Mudanças" tab), then answers
 import { readFileSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -178,6 +179,12 @@ async function turn(msg) {
     });
     textBlocks('The tests failed.');
     result({ result: 'The tests failed.' });
+  } else if (mode === 'handoff') {
+    // Ends with the structured handoff the Quadro asks of every worker (0.10, G3).
+    init();
+    const final = ['Login corrigido.', '', '## Handoff', 'Status: partial', 'Delivered: src/login.ts', 'Decisions:', '- manter a API antiga', 'Questions:', '- posso apagar o arquivo velho?'].join('\n');
+    textBlocks(final);
+    result({ result: final });
   } else if (mode === 'edit') {
     init();
     writeFileSync(join(process.cwd(), 'base.txt'), 'changed by the fake agent\n');

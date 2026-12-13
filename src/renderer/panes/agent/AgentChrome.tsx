@@ -11,6 +11,7 @@ import type { TeamInfo } from '../../../shared/protocol.js';
 import { TeamLimitControl } from './TeamLimitControl.js';
 import { TeamRulesControl } from './TeamRulesControl.js';
 import { TeamPillarsControl } from './TeamPillarsControl.js';
+import { HandoffChip } from './HandoffChip.js';
 import { workerRoleLabel } from '../../sidebar/explorerModel.js';
 import { ContextSelect } from './ContextSelect.js';
 import { ContextMeter, type ContextFill } from './ContextMeter.js';
@@ -94,6 +95,7 @@ export function AgentHeader({ pane, status, dot, frame, busy, canRestart, contex
           {workerRoleLabel(pane) ?? 'implementa'}
         </span>
       )}
+      {pane.config.role === 'worker' && <HandoffChip paneId={pane.id} />}
       {pane.config.worktree && (
         <span className="ag-chip ag-chip-wt" data-testid="worktree-chip" title={`Worktree git: ${pane.config.worktree.path}`}>
           worktree · {pane.config.worktree.branch}
