@@ -9,6 +9,7 @@ import { useStore } from './state/store.js';
 import { daemon } from './daemon/client.js';
 import { ProjectPicker } from './tabs/ProjectPicker.js';
 import { NewAgentDialog } from './panes/agent/NewAgentDialog.js';
+import { TeamWizard } from './team/TeamWizard.js';
 import { WorktreeCloseDialog } from './panes/agent/WorktreeCloseDialog.js';
 import { TemplateNameDialog } from './panes/agent/TemplateNameDialog.js';
 import { TitleBar } from './titlebar/TitleBar.js';
@@ -32,6 +33,7 @@ export function App() {
   const setError = useStore((s) => s.setError);
   const setPicker = useStore((s) => s.setPicker);
   const agentDialog = useStore((s) => s.ui.agentDialog);
+  const teamWizard = useStore((s) => s.teamWizard);
   const setAgentDialog = useStore((s) => s.setAgentDialog);
   const notices = useStore((s) => s.notices);
   const dismissNotice = useStore((s) => s.dismissNotice);
@@ -103,6 +105,7 @@ export function App() {
       </div>
       {switchPaneId && <SwitchAgentDialog paneId={switchPaneId} />}
       {agentDialog && active && <NewAgentDialog projectId={active} at={agentDialog} team={agentDialog.team === true} onClose={() => setAgentDialog(null)} />}
+      {teamWizard && <TeamWizard open={teamWizard} />}
       {clisOpen && <ClisPanel />}
       {promptsOpen && <PromptLibrary />}
       {picker && <ProjectPicker />}

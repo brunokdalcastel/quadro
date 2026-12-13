@@ -23,6 +23,12 @@ export interface RevealRequest {
 
 export type TemplateDialog = { mode: 'save'; leadPaneId: string; name: string } | { mode: 'rename'; templateId: string; name: string };
 
+/** Guided team wizard (0.10, G2): a new team, the charter of a running lead or of a template; `step` opens it on a pillar's step. */
+export type TeamWizardOpen =
+  | { mode: 'new'; projectId: string }
+  | { mode: 'edit'; projectId: string; paneId: string; step?: number }
+  | { mode: 'template'; projectId: string; templateId: string; step?: number };
+
 export type ContextMenu = { x: number; y: number; world: { x: number; y: number } } | null;
 
 interface State {
@@ -79,6 +85,8 @@ interface State {
   templates: TeamTemplate[];
   /** Name prompt for saving a team as a template or renaming one; null = closed. */
   templateDialog: TemplateDialog | null;
+  /** Guided team wizard; null = closed. */
+  teamWizard: TeamWizardOpen | null;
   ui: { focusId: string | undefined; selection: string[]; menu: ContextMenu; picker: boolean; agentDialog: { x: number; y: number; team?: boolean } | null; error: string | undefined };
 
   init(): void;
@@ -135,6 +143,7 @@ interface State {
   /** Exports an agent pane's whole conversation to a Markdown file chosen in "Salvar como". */
   exportConversation(paneId: string): Promise<void>;
   setTemplateDialog(v: TemplateDialog | null): void;
+  setTeamWizard(v: TeamWizardOpen | null): void;
   /** Opens a saved team in the project and focuses its lead. */
   createFromTemplate(projectId: string, templateId: string): Promise<void>;
   deleteTemplate(id: string): Promise<void>;
@@ -238,6 +247,7 @@ export const useStore = create<State>((set, get) => {
     coordHistoryRequest: {},
     templates: [],
     templateDialog: null,
+    teamWizard: null,
     ui: { focusId: undefined, selection: [], menu: null, picker: false, agentDialog: null, error: undefined },
 
     init() {
@@ -645,6 +655,9 @@ export const useStore = create<State>((set, get) => {
     },
     setTemplateDialog(v) {
       set({ templateDialog: v });
+    },
+    setTeamWizard(v) {
+      set({ teamWizard: v });
     },
     async createFromTemplate(projectId, templateId) {
       try {

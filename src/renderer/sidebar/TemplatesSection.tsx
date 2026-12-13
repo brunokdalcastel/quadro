@@ -24,6 +24,7 @@ function TemplateRow({ projectId, t }: { projectId: string; t: TeamTemplate }) {
   const createFromTemplate = useStore((s) => s.createFromTemplate);
   const deleteTemplate = useStore((s) => s.deleteTemplate);
   const setTemplateDialog = useStore((s) => s.setTemplateDialog);
+  const setTeamWizard = useStore((s) => s.setTeamWizard);
   const [confirming, setConfirming] = useState(false);
   const [creating, setCreating] = useState(false);
   const create = (): void => {
@@ -50,6 +51,9 @@ function TemplateRow({ projectId, t }: { projectId: string; t: TeamTemplate }) {
           <span className="ex-actions" onClick={(e) => e.stopPropagation()}>
             <button className="ex-act" title="Novo time a partir deste modelo" disabled={creating} onClick={create}>
               <Icon name="plus" size={13} />
+            </button>
+            <button className="ex-act" title={t.charter ? 'Editar ficha' : 'Criar ficha (meta, critério de pronto, papéis e limites)'} onClick={() => setTeamWizard({ mode: 'template', projectId, templateId: t.id })}>
+              <Icon name="bookmark" size={13} />
             </button>
             <button className="ex-act" title="Renomear" onClick={() => setTemplateDialog({ mode: 'rename', templateId: t.id, name: t.name })}>
               <Icon name="pencil" size={13} />

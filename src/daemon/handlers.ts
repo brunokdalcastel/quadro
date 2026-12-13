@@ -44,6 +44,9 @@ import type { SearchIndexer } from './store/searchIndexer.js';
 import type { SlashCommandService } from './agents/slashCommands.js';
 import { CharterError, type Charters } from './orchestration/charters.js';
 import { SecretError, type SecretGate } from './rules/secretGate.js';
+import { secretScan } from './rules/secretScan.js';
+import { teamPillars } from './orchestration/teamPillars.js';
+import { charterTexts, type TeamCharter } from '../shared/teamCharter.js';
 
 export interface HandlerContext {
   router: RpcRouter;
@@ -393,7 +396,9 @@ export function registerHandlers(ctx: HandlerContext): void {
   const teamInfo = (paneId: string): TeamInfo => {
     const info = teamCall((g) => g.info(paneId));
     const rules = ctx.rules?.forPane(paneId) ?? DEFAULT_RULES;
-    return { ...info, retryCap: { value: rules.retryCap, source: rules.sources.retryCap } };
+    const lead = teamOf(store, paneId);
+    const pillars = lead?.config.role === 'master' ? teamPillars(store, lead, rules) : undefined;
+    return { ...info, retryCap: { value: rules.retryCap, source: rules.sources.retryCap }, ...(pillars && { pillars }) };
   };
   router.register('team.get', ({ paneId }) => {
     need(store.panes.get(paneId), 'pane');
@@ -572,8 +577,27 @@ export function registerHandlers(ctx: HandlerContext): void {
       return t;
     }),
   );
+  /** Refuses a charter (or first message) that carries a secret; nothing to release here, the text is the user's own form. */
+  const assertNoSecretIn = (charter: TeamCharter | null, extra: string[] = []): void => {
+    for (const t of [...(charter ? charterTexts(charter) : []), ...extra]) {
+      const hit = secretScan(t);
+      if (hit) throw new RpcError('BAD_REQUEST', `o texto parece ter ${hit.label} (começa com "${hit.preview}"); tire o segredo antes de salvar`);
+    }
+  };
+  router.register('team.createGuided', async ({ projectId, agent, model, title, charter, prompt, saveAs }) => {
+    assertNoSecretIn(charter, prompt !== undefined ? [prompt] : []);
+    const briefing = prompt?.trim();
+    const pane = await templateCall(() =>
+      createTeam({ store, router, agents }, { projectId, title: title.trim(), agent, model, charter, ...(briefing !== undefined && briefing !== '' && { briefing }) }),
+    );
+    if (saveAs === undefined) return { pane };
+    const template = await templateCall(() => saveTemplate(store, pane.id, saveAs));
+    templatesChanged();
+    return { pane, template };
+  });
   router.register('team.setTemplateCharter', ({ id, charter }) =>
     templateCall(() => {
+      assertNoSecretIn(charter);
       const t = setTemplateCharter(store.settings, id, charter);
       templatesChanged();
       return t;

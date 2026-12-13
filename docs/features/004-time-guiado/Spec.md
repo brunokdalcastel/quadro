@@ -87,3 +87,8 @@ As 13 dúvidas do PRD seguem a recomendação escrita nele. Além delas:
 ## Verificação (cada fase)
 - `npm run typecheck` e `npx vitest run` sem falha nova (no Linux da nuvem, 10 testes já falham na `main` por caminho Windows, `gh.exe` e caixa de letra; ficam de fora da conta).
 - `npm run build` no fim.
+
+## Notas de implementação
+- Fase 1: a marca de entrega da ficha guarda `hash|CLI`; trocar a CLI do líder reenvia a ficha.
+- Fase 3: "Salvar como modelo" precisa de um líder de verdade (o modelo copia CLI, modo e briefing dele), então o configurador oferece **Criar time** e **Criar e salvar modelo**. Para um modelo que já existe, **Editar ficha** na lista de modelos.
+- Fase 3: `team.createGuided` e `team.setTemplateCharter` recusam ficha ou primeira mensagem com segredo (sem liberação: o texto é do próprio formulário).
