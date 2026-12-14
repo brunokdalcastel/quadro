@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { AgentManager } from '../agents/agentManager.js';
 import { listClosedSessions } from '../agents/sessionHistory.js';
+import { nullLogger } from '../log.js';
+import { Charters } from '../orchestration/charters.js';
 import { openDb } from '../store/db.js';
 import { createStore, type Store } from '../store/index.js';
 import type { AgentRole } from '../../shared/types.js';
@@ -13,18 +16,20 @@ function setup(closeResult?: (id: string) => DeletePaneResult) {
   const projectId = store.projects.open('C:\\proj').id;
   const broadcast = vi.fn();
   const stop = vi.fn(async () => {});
+  const resetDelivery = vi.fn();
   const closed: string[] = [];
   const deps: ClearConversationDeps = {
     store,
     router: { broadcast },
     agents: { stop },
+    charters: { resetDelivery },
     closePane: async (id) => {
       closed.push(id);
       store.panes.delete(id);
       return closeResult?.(id) ?? { deleted: true };
     },
   };
-  return { store, projectId, deps, broadcast, stop, closed };
+  return { store, projectId, deps, broadcast, stop, resetDelivery, closed };
 }
 
 function agent(store: Store, projectId: string, role: AgentRole, opts: { owner?: string; title?: string } = {}) {
@@ -109,6 +114,40 @@ describe('clearConversation', () => {
     await clearConversation(deps, w.id);
     expect(closed).toEqual([]);
     expect(store.panes.get(lead.id)).toBeDefined();
+  });
+
+  it('resets the charter delivery of a cleared lead, after stopping it', async () => {
+    const { store, projectId, deps, stop, resetDelivery } = setup();
+    const lead = agent(store, projectId, 'master');
+    await clearConversation(deps, lead.id);
+    expect(resetDelivery).toHaveBeenCalledWith(lead.id);
+    expect(stop.mock.invocationCallOrder[0]).toBeLessThan(resetDelivery.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it('does not touch the charter delivery when a non-lead agent is cleared', async () => {
+    const { store, projectId, deps, resetDelivery } = setup();
+    const lead = agent(store, projectId, 'master');
+    const w = agent(store, projectId, 'worker', { owner: lead.id });
+    const solo = agent(store, projectId, 'solo');
+    await clearConversation(deps, w.id);
+    await clearConversation(deps, solo.id);
+    expect(resetDelivery).not.toHaveBeenCalled();
+  });
+
+  it('the first message after clearing a lead carries the team charter again', async () => {
+    const { store, projectId, deps, broadcast } = setup();
+    const agents = { isRunning: () => false, state: () => ({ status: 'exited' }), send: async () => {} };
+    const charters = new Charters({ store, router: { broadcast }, agents: agents as unknown as AgentManager, log: nullLogger });
+    const lead = agent(store, projectId, 'master');
+    await charters.set(lead.id, { version: 1, goal: 'Meta A' });
+    expect(charters.decorate(lead.id, 'a')).toContain('## Team charter');
+    expect(charters.decorate(lead.id, 'b')).toBe('b');
+
+    await clearConversation({ ...deps, charters }, lead.id);
+
+    const next = charters.decorate(lead.id, 'c');
+    expect(next.startsWith('## Team charter')).toBe(true);
+    expect(next.endsWith('c')).toBe(true);
   });
 
   it('refuses the coordinator, non-agent panes and unknown ids', async () => {

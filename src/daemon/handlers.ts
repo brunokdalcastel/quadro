@@ -233,7 +233,7 @@ export function registerHandlers(ctx: HandlerContext): void {
   router.register('agent.clear', async ({ paneId }) => {
     const closePane = (id: string) => deletePane({ store, router, pty, agents, ...(ctx.onPaneClosed && { onClosed: ctx.onPaneClosed }) }, id);
     try {
-      const r = await clearConversation({ store, router, agents, closePane }, paneId);
+      const r = await clearConversation({ store, router, agents, closePane, ...(ctx.charters && { charters: ctx.charters }) }, paneId);
       return { pane: r.pane, closedWorkers: r.closedWorkers, keptWorktrees: r.keptWorktrees };
     } catch (e) {
       if (e instanceof ClearConversationError) throw new RpcError(e.code, e.message);
