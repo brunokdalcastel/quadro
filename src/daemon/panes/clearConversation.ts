@@ -1,4 +1,5 @@
 import { recordClosedSession } from '../agents/sessionHistory.js';
+import type { Charters } from '../orchestration/charters.js';
 import type { Store } from '../store/index.js';
 import type { Pane } from '../../shared/types.js';
 import type { DeletePaneResult } from './deletePane.js';
@@ -11,6 +12,8 @@ export interface ClearConversationDeps {
   agents: { stop(paneId: string): Promise<void> };
   /** Closes one worker pane (deletePane with the default worktree policy). */
   closePane(paneId: string): Promise<DeletePaneResult | undefined>;
+  /** Team charters: a cleared lead must get its charter again in the new session. */
+  charters?: Pick<Charters, 'resetDelivery'>;
 }
 
 export interface ClearConversationResult {
@@ -33,7 +36,8 @@ export class ClearConversationError extends Error {
 /**
  * "Limpar conversa": stops the agent, files its session (resumable from "Novo agente", transcript kept in the
  * archive so search still finds it) and leaves the pane empty, so the next message starts a new session.
- * On a team lead it also closes the lead's workers first.
+ * On a team lead it also closes the lead's workers first and resets the charter delivery, so the first message
+ * of the new session carries the team charter again.
  */
 export async function clearConversation(deps: ClearConversationDeps, paneId: string, now = Date.now()): Promise<ClearConversationResult> {
   const { store } = deps;
@@ -67,6 +71,8 @@ export async function clearConversation(deps: ClearConversationDeps, paneId: str
     });
     store.transcript.archive(paneId, sessionId);
   }
+  // After the stop, so a late idle event cannot deliver a pending update to the old session.
+  if (pane.config.role === 'master') deps.charters?.resetDelivery(paneId);
   const { sessionId: _old, ...config } = fresh.config;
   const updated = store.panes.update(paneId, { config });
   if (!updated || updated.kind !== 'agent') throw new ClearConversationError('NOT_FOUND', 'pane not found');

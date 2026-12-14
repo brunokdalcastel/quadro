@@ -82,6 +82,29 @@ describe('Charters', () => {
     expect(charters.decorate(lead.id, 'b')).toContain('## Team charter');
   });
 
+  it('resetDelivery makes the next lead message carry the charter again and keeps the charter', async () => {
+    const { store, charters, lead } = setup();
+    await charters.set(lead.id, charter);
+    expect(charters.decorate(lead.id, 'a')).toContain('## Team charter');
+    expect(charters.decorate(lead.id, 'b')).toBe('b');
+    charters.resetDelivery(lead.id);
+    expect(store.settings.get(charterSentKey(lead.id))).toBeUndefined();
+    expect(store.settings.get(charterKey(lead.id))).toBeDefined();
+    const next = charters.decorate(lead.id, 'c');
+    expect(next.startsWith('## Team charter')).toBe(true);
+    expect(next.endsWith('c')).toBe(true);
+  });
+
+  it('resetDelivery drops a pending update so a late idle does not send it', async () => {
+    const { charters, agents, lead } = setup();
+    agents.status.set(lead.id, 'working');
+    await charters.set(lead.id, charter); // busy: the update waits for the next idle
+    charters.resetDelivery(lead.id);
+    charters.onAgentEvent(lead.id, { type: 'status', status: 'idle' } as AgentEvent);
+    await tick();
+    expect(agents.sent).toHaveLength(0);
+  });
+
   it('sends the update now when idle, at the next idle when busy', async () => {
     const { store, charters, agents, lead } = setup();
     agents.status.set(lead.id, 'idle');
