@@ -128,6 +128,12 @@ export class Charters {
     if (e.type === 'status' && e.status === 'idle' && this.pending.has(paneId)) void this.deliver(paneId);
   }
 
+  /** A cleared lead starts a new session that never saw the charter: its next message carries it again. */
+  resetDelivery(paneId: string): void {
+    this.pending.delete(paneId);
+    this.d.store.settings.delete(charterSentKey(paneId));
+  }
+
   /** A closed pane takes its charter with it. */
   forget(paneId: string): void {
     this.pending.delete(paneId);
