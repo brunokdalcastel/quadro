@@ -23,7 +23,7 @@ Quadro: app desktop pessoal (Windows) com um canvas infinito onde agentes de IA 
 
 ## Restrições
 - Código 100% autoral. Não copiar código, textos, nomes ou assets de produtos de terceiros.
-- Sem telemetria e sem chamadas de rede além das que os próprios CLIs dos agentes fazem e das do GitHub CLI (`gh`) para consultar/baixar as releases do próprio repo do Quadro (atualizações). O Quadro em si não abre conexões de rede.
-- Nunca guardar tokens/credenciais dos agentes: o Quadro só executa os CLIs instalados, que usam o login do próprio usuário.
+- Sem telemetria e sem chamadas de rede além das que os próprios CLIs dos agentes fazem e das do GitHub CLI (`gh`) para consultar/baixar as releases do próprio repo do Quadro (atualizações), e GET de leitura ao MCP Registry oficial (`registry.modelcontextprotocol.io`), só quando o Bruno ou um agente usa a busca de conectores. Fora isso, o Quadro em si não abre conexões de rede.
+- Nunca guardar tokens/credenciais dos agentes: o Quadro só executa os CLIs instalados, que usam o login do próprio usuário. Exceção (0.11): segredos de **conectores** cadastrados pelo Bruno ficam cifrados com DPAPI do usuário; continua proibido guardar login dos CLIs.
 - Servidores locais só em 127.0.0.1, sempre com token.
 - Não adicionar libs sem registrar na Spec.

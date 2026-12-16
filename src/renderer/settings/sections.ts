@@ -1,6 +1,6 @@
 import type { IconName } from '../components/Icon.js';
 
-export type SettingsSectionId = 'updates' | 'rules' | 'memory';
+export type SettingsSectionId = 'updates' | 'rules' | 'memory' | 'connectors';
 
 /** One entry of the settings navigation. New sections are added to `SETTINGS_SECTIONS` only. */
 export interface SettingsSection {
@@ -32,6 +32,13 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     icon: 'bookmark',
     title: 'Memória do projeto',
     subtitle: 'Fatos e decisões que os times guardam e que os workers recebem no começo de cada tarefa.',
+  },
+  {
+    id: 'connectors',
+    label: 'Conectores',
+    icon: 'plug',
+    title: 'Conectores',
+    subtitle: 'Servidores MCP que os agentes usam pelo Quadro: ligam só quando alguém chama e desligam sozinhos.',
   },
 ];
 

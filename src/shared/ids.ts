@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-export type IdPrefix = 'prj' | 'pane' | 'grp' | 'ses';
+export type IdPrefix = 'prj' | 'pane' | 'grp' | 'ses' | 'con';
 
 export function newId(prefix: IdPrefix): string {
   return `${prefix}_${randomUUID()}`;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ConnectorNameSchema } from './connectors.js';
 import { UsageKindSchema, UsageWindowSchema } from './usage.js';
 
 export const RectSchema = z.object({
@@ -75,6 +76,8 @@ export const AgentConfigSchema = z.object({
   context: ContextProfileSchema.optional(),
   /** Role of the team charter this worker plays (0.10, G3). */
   roleId: z.string().min(1).max(40).optional(),
+  /** Connectors this worker may use (0.11, K5); absent = all of the project, [] = none. */
+  connectors: z.array(ConnectorNameSchema).max(20).optional(),
 });
 export type AgentConfig = z.infer<typeof AgentConfigSchema>;
 export type AgentRole = AgentConfig['role'];
@@ -172,8 +175,11 @@ export type Note = z.infer<typeof NoteSchema>;
 export const AgentStatusSchema = z.enum(['starting', 'idle', 'working', 'awaiting_approval', 'error', 'exited']);
 export type AgentStatus = z.infer<typeof AgentStatusSchema>;
 
-export const DecisionSchema = z.enum(['allow', 'deny']);
+export const DecisionSchema = z.enum(['allow', 'deny', 'allow_always']);
 export type Decision = z.infer<typeof DecisionSchema>;
+/** Extra answers an approval may offer besides allow/deny (connector approvals offer `allow_always`). */
+export const ApprovalActionSchema = z.enum(['allow_always']);
+export type ApprovalAction = z.infer<typeof ApprovalActionSchema>;
 
 /** A status change of a team lead the project coordinator follows (§C3). */
 /** `quota`: the CLI's usage limit ended a turn (B4). `held`: the team was paused by its quota limit (B3). */
@@ -280,7 +286,7 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text.done'), itemId: z.string(), text: z.string() }),
   z.object({ type: z.literal('tool.start'), itemId: z.string(), name: z.string(), input: z.unknown() }),
   z.object({ type: z.literal('tool.end'), itemId: z.string(), ok: z.boolean(), output: z.string().optional(), exitCode: z.number().int().optional() }),
-  z.object({ type: z.literal('approval.request'), approvalId: z.string(), title: z.string(), detail: z.string() }),
+  z.object({ type: z.literal('approval.request'), approvalId: z.string(), title: z.string(), detail: z.string(), actions: z.array(ApprovalActionSchema).optional() }),
   z.object({ type: z.literal('approval.resolved'), approvalId: z.string(), decision: DecisionSchema }),
   z.object({
     type: z.literal('turn.end'),
@@ -368,6 +374,10 @@ export const ProjectEventKindSchema = z.enum([
   'secret.blocked',
   'secret.released',
   'team.reviewed',
+  'connector.started',
+  'connector.stopped',
+  'connector.failed',
+  'connector.call',
 ]);
 export type ProjectEventKind = z.infer<typeof ProjectEventKindSchema>;
 

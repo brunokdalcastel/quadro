@@ -7,6 +7,7 @@
 //  - denied  tries to Edit tests/billing.test.ts and gets Claude's deny-rule refusal back (protected paths, 0.8)
 //  - bash    runs `npm test` through Bash, which fails with the CLI's "Exit code 3" text (command receipt, 0.8)
 //  - handoff ends with a '## Handoff' block (status partial, one decision, one question)
+//  - connector calls call_connector("fake", "write_thing") through the quadro MCP server (0.11)
 //  - edit    rewrites base.txt and creates fake-new.txt in its cwd ("Mudanças" tab), then answers
 import { readFileSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -95,6 +96,24 @@ function textBlocks(text) {
     out({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: `${w} ` } } });
   }
   out({ type: 'assistant', message: { id: 'msg_' + randomUUID(), role: 'assistant', content: [{ type: 'text', text }] } });
+}
+
+/** Calls one tool of the real quadro MCP server (from --mcp-config) and returns its text. */
+async function callQuadro(name, args) {
+  const cfgPath = argOf('--mcp-config');
+  const cfg = JSON.parse(readFileSync(cfgPath, 'utf8')).mcpServers.quadro;
+  const expand = (v) => v.replace(/\$\{(\w+)\}/g, (_, n) => process.env[n] ?? '');
+  const env = { ...process.env };
+  for (const [k, v] of Object.entries(cfg.env ?? {})) env[k] = expand(v);
+  const transport = new StdioClientTransport({ command: cfg.command, args: cfg.args, env, stderr: 'ignore' });
+  const client = new Client({ name: 'fake-claude', version: '0' });
+  await client.connect(transport);
+  try {
+    const r = await client.callTool({ name, arguments: args }, undefined, { timeout: 120_000 });
+    return r.content.map((c) => c.text ?? '').join('\n');
+  } finally {
+    await client.close();
+  }
 }
 
 async function callPermission(input) {
@@ -196,6 +215,13 @@ async function turn(msg) {
     init();
     const lean = argv.includes('--strict-mcp-config') && argv.includes('--disable-slash-commands');
     const final = `Contexto do fake: ${lean ? 'enxuto' : 'completo'}`;
+    textBlocks(final);
+    result({ result: final });
+  } else if (mode === 'connector') {
+    // Calls the `fake` connector's write_thing through the quadro gateway (0.11): it asks for approval first.
+    init('connected');
+    const text = await callQuadro('call_connector', { name: 'fake', tool: 'write_thing', args: { what: 'e2e' } });
+    const final = text.includes('wrote e2e') ? 'Conector respondeu: wrote e2e' : `Conector falhou: ${text.slice(0, 200)}`;
     textBlocks(final);
     result({ result: final });
   } else if (mode === 'context') {

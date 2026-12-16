@@ -24,6 +24,29 @@ flowchart LR
 
 **Stack:** Electron · React 19 · Vite · TypeScript estrito · Zustand · xterm.js · node-pty · `node:sqlite` (FTS5) · Model Context Protocol SDK · Inno Setup.
 
+### Conectores MCP (0.11)
+
+```mermaid
+flowchart LR
+  A["Agente<br/>(claude · codex · agy)"] -- "list / describe / call_connector" --> Q["MCP do Quadro<br/>(token do painel)"]
+  Q -- "/control/connectors/*" --> S["ConnectorService<br/>quem pode · regra da ferramenta"]
+  S -- "ask" --> AP["Aprovação no painel"]
+  S --> HUB["ConnectorHub<br/>liga na 1ª chamada · ocioso 5 min · teto 6"]
+  HUB -- "stdio, só o ambiente cadastrado" --> SRV["Servidor MCP<br/>(npx · uvx · docker · exe)"]
+  V[("Cofre<br/>DPAPI do usuário")] -- "segredos decifrados ao ligar" --> HUB
+  UI["Configurações › Conectores"] -- "connectors.* (WebSocket /ui)" --> ADM["ConnectorAdmin<br/>único que grava o catálogo"]
+  ADM --> DB[("SQLite<br/>connectors")]
+  ADM -. "GET só na busca" .-> REG["MCP Registry oficial"]
+  ADM -. "só leitura" .-> CFG[".claude.json<br/>config.toml do Codex"]
+```
+
+- **O daemon é o único dono.** Guarda o catálogo, decifra os segredos, liga e desliga os servidores, decide a aprovação e corta a saída. O servidor MCP de cada painel só repassa as 4 ferramentas (`list_connectors`, `describe_connector`, `call_connector`, `search_connectors`) para `/control/connectors/*`, que só lê e chama. Cadastrar, editar e ligar no projeto é só pela tela.
+- **Sob demanda.** O processo do servidor nasce na primeira chamada e é compartilhado pelo projeto (ou um por painel, se o conector pedir). Fica ligado enquanto é usado e desliga depois do tempo ocioso; ao desligar, o Quadro encerra a árvore inteira de processos (`npx` deixa filhos).
+- **Segredos.** Cifrados com DPAPI (`CurrentUser`) por um PowerShell com script fixo; os valores trafegam por stdin, nunca por argumento. O valor decifrado vive só no objeto do servidor ligado e vai para ele só pelo ambiente. O servidor não herda o ambiente do daemon.
+- **Saída.** O resultado de `call_connector` volta mascarado (segredos), cortado e envolto em `<connector-output>` com o aviso de que é conteúdo externo. O log guarda só nome, ferramenta, duração e código.
+- **Rede.** A única chamada de rede do daemon é o GET ao MCP Registry, quando alguém busca (10 s de limite, 1 MB de corpo).
+
+
 ## Desenvolvimento
 
 Precisa de Node.js 24.13 ou superior.

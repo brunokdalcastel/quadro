@@ -73,6 +73,7 @@ const PATHS = {
   bookmark: <path d="M4.75 2.75h6.5v10.5L8 10.75l-3.25 2.5z" />,
   eraser: <path d="M9.2 2.9 13.1 6.8 7.4 12.5H4.6L2.9 10.8a1.2 1.2 0 0 1 0-1.7zM6.2 5.9l3.9 3.9M7.4 12.5h5.85" />,
   grip: <path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" />,
+  plug: <path d="M6 2.75v3M10 2.75v3M4.25 5.75h7.5v2a3.75 3.75 0 0 1-7.5 0zM8 11.5v1.75" />,
 } satisfies Record<string, ReactElement>;
 
 export type IconName = keyof typeof PATHS;

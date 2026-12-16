@@ -25,7 +25,7 @@ import { CommandLog } from '../src/daemon/receipts/commandLog.js';
 import { Receipts } from '../src/daemon/receipts/receipts.js';
 import { TurnFlags } from '../src/daemon/rules/flagTurn.js';
 import { resolveRules } from '../src/shared/rules.js';
-import { TOOL_NAMES } from '../src/shared/mcpSchemas.js';
+import { CONNECTOR_TOOL_NAMES, TOOL_NAMES } from '../src/shared/mcpSchemas.js';
 import { charterKey, readCharter } from '../src/daemon/orchestration/charters.js';
 import { SecretGate } from '../src/daemon/rules/secretGate.js';
 import { WaitRegistry } from '../src/daemon/orchestration/waits.js';
@@ -157,7 +157,7 @@ describe('master orchestration over the real MCP server', () => {
     expect(names).toContain('spawn_worker');
     expect(names).toContain('wait_for_any');
     expect(names).toContain('permission_prompt');
-    expect(names).toHaveLength(TOOL_NAMES.length + 1); // + permission_prompt
+    expect(names).toHaveLength(TOOL_NAMES.length + 1 + CONNECTOR_TOOL_NAMES.length); // + permission_prompt
     expect(names).toContain('get_team_charter');
 
     const wPane = store.panes.create({
@@ -167,7 +167,7 @@ describe('master orchestration over the real MCP server', () => {
       config: { agent: 'claude', role: 'worker', permissionMode: 'ask' },
     }).id;
     const w = await mcpFor(wPane, 'worker');
-    expect((await w.listTools()).tools.map((t) => t.name)).toEqual(['permission_prompt']);
+    expect((await w.listTools()).tools.map((t) => t.name).sort()).toEqual(['permission_prompt', ...CONNECTOR_TOOL_NAMES].sort());
   });
 
   it('worker roles: reviewer is read-only, shows in list_workers, and agy cannot take it', async () => {
@@ -604,7 +604,7 @@ describe('project coordinator over the real MCP server', () => {
     expect(names).toContain('suggest_next_actions');
     expect(names).not.toContain('spawn_worker');
     expect(names).toContain('remember_fact'); // project memory (0.10)
-    expect(names).toHaveLength(18); // 17 tools + permission_prompt
+    expect(names).toHaveLength(18 + CONNECTOR_TOOL_NAMES.length); // 17 tools + permission_prompt + connector gateway
 
     const m = await mcpFor(newMaster());
     expect((await m.listTools()).tools.map((t) => t.name)).not.toContain('create_team_lead');

@@ -1,6 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import {
+  CONNECTOR_TOOL_NAMES,
+  ConnectorToolDescriptions,
+  ConnectorToolSchemas,
   COORDINATOR_TOOL_NAMES,
   CoordinatorToolDescriptions,
   CoordinatorToolSchemas,
@@ -29,12 +32,13 @@ function isError(t: string) {
 }
 
 /**
- * Registers only the tools allowed for `role`: `permission_prompt` for all, orchestration tools for team
- * leads (masters) and the coordinator tools for the project coordinator.
+ * Registers only the tools allowed for `role`: `permission_prompt` and the connector gateway for all,
+ * orchestration tools for team leads (masters) and the coordinator tools for the project coordinator.
  */
 export function registerTools(server: McpServer, client: ControlClient, role: Role): void {
   if (role === 'master') registerOrchestrationTools(server, client);
   if (role === 'coordinator') registerCoordinatorTools(server, client);
+  registerConnectorTools(server, client);
   server.registerTool(
     'permission_prompt',
     {
@@ -89,6 +93,28 @@ function registerCoordinatorTools(server: McpServer, client: ControlClient): voi
         return text(JSON.stringify(r.result));
       } catch (e) {
         return isError(e instanceof Error ? e.message : String(e));
+      }
+    });
+  }
+}
+
+/** Route of each connector tool under `/control/connectors/`. */
+const CONNECTOR_ROUTE = { list_connectors: 'list', describe_connector: 'describe', call_connector: 'call', search_connectors: 'search' } as const;
+
+/**
+ * Connector gateway (0.11, K4), for every role. A call may wait for the user's approval, so it has no
+ * practical timeout; a transport failure comes back as error text, never as a thrown error.
+ */
+export function registerConnectorTools(server: McpServer, client: ControlClient): void {
+  for (const name of CONNECTOR_TOOL_NAMES) {
+    server.registerTool(name, { description: ConnectorToolDescriptions[name], inputSchema: ConnectorToolSchemas[name].shape }, async (args: Record<string, unknown>) => {
+      try {
+        const timeout = name === 'call_connector' ? PERMISSION_TIMEOUT_MS : undefined;
+        const r = await client.post<{ ok: boolean; result?: { text?: unknown; isError?: unknown }; error?: string }>(`/control/connectors/${CONNECTOR_ROUTE[name]}`, args, timeout);
+        if (!r.ok || typeof r.result?.text !== 'string') return isError(r.error ?? 'connector tool failed');
+        return r.result.isError === true ? isError(r.result.text) : text(r.result.text);
+      } catch (e) {
+        return isError(`Quadro connector gateway failed: ${e instanceof Error ? e.message : String(e)}`);
       }
     });
   }

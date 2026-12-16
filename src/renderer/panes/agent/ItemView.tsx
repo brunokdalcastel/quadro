@@ -41,6 +41,7 @@ export function ItemView({ it, ctx }: { it: Item; ctx: ItemContext }) {
         <ApprovalCard
           title={it.title}
           detail={it.detail}
+          {...(it.actions && { actions: it.actions })}
           decision={it.decision}
           pending={ctx.pending.has(it.approvalId)}
           onDecide={(d) => ctx.decide(it.approvalId, d)}

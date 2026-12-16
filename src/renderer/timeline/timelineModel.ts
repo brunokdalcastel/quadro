@@ -12,6 +12,7 @@ export const KIND_GROUPS = {
   panes: { label: 'Painéis', kinds: ['pane.created', 'pane.closed'] },
   teams: { label: 'Retenção e travas', kinds: ['team.held', 'team.released', 'retry.capped', 'retry.released', 'rule.blocked', 'rule.flagged', 'rule.released', 'alarm', 'secret.blocked', 'secret.released'] },
   guided: { label: 'Time guiado', kinds: ['charter.updated', 'handoff', 'criterion.checked', 'decision', 'task.tokens', 'team.reviewed'] },
+  connectors: { label: 'Conectores', kinds: ['connector.started', 'connector.stopped', 'connector.failed', 'connector.call'] },
 } as const satisfies Record<string, { label: string; kinds: readonly ProjectEventKind[] }>;
 export type KindGroup = keyof typeof KIND_GROUPS;
 
@@ -78,7 +79,7 @@ export function eventLabel(e: Pick<ProjectEvent, 'kind' | 'data'>): string {
       return title ? `pediu aprovação: ${short(title)}` : 'pediu aprovação';
     }
     case 'approval.resolved':
-      return d['decision'] === 'allow' ? 'aprovação permitida' : d['decision'] === 'deny' ? 'aprovação negada' : 'aprovação respondida';
+      return d['decision'] === 'allow' ? 'aprovação permitida' : d['decision'] === 'allow_always' ? 'aprovação permitida (sempre liberar)' : d['decision'] === 'deny' ? 'aprovação negada' : 'aprovação respondida';
     case 'error':
       return text ? `erro: ${short(text)}` : 'erro';
     case 'quota':
@@ -138,10 +139,36 @@ export function eventLabel(e: Pick<ProjectEvent, 'kind' | 'data'>): string {
       return 'segredo liberado só esta vez';
     case 'team.reviewed':
       return text ? `revisão do time: ${short(text)}` : 'revisão do time feita';
+    case 'connector.started': {
+      const ms = d['ms'];
+      return `conector ${str(d['name']) ?? '?'} ligado${typeof ms === 'number' ? ` em ${(ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s` : ''}`;
+    }
+    case 'connector.stopped':
+      return `conector ${str(d['name']) ?? '?'} desligado${STOP_REASON[str(d['reason']) ?? ''] ?? ''}`;
+    case 'connector.failed': {
+      const reason = str(d['reason']);
+      return `conector ${str(d['name']) ?? '?'} falhou${reason ? `: ${short(reason)}` : ''}`;
+    }
+    case 'connector.call': {
+      const ms = d['ms'];
+      const result = str(d['result']);
+      const how = result === 'denied' ? ' (recusada)' : result === 'error' ? ' (erro)' : '';
+      return `usou ${str(d['name']) ?? '?'} · ${str(d['tool']) ?? '?'}${how}${typeof ms === 'number' ? ` — ${ms} ms` : ''}`;
+    }
   }
 }
 
 const HANDOFF_STATUS: Record<string, string> = { done: 'pronto', partial: 'parcial', blocked: 'bloqueado' };
+const STOP_REASON: Record<string, string> = {
+  idle: ' (ocioso)',
+  limit: ' (limite de conectores ligados)',
+  edit: ' (configuração mudou)',
+  pane: ' (painel fechado)',
+  project: ' (projeto fechado)',
+  shutdown: ' (Quadro encerrado)',
+  manual: ' (à mão)',
+  exited: ' (o processo saiu sozinho)',
+};
 
 /** Tone of the row (colors the icon). */
 export function eventTone(kind: ProjectEventKind): 'ok' | 'warn' | 'bad' | 'muted' {
@@ -155,6 +182,7 @@ export function eventTone(kind: ProjectEventKind): 'ok' | 'warn' | 'bad' | 'mute
     case 'team.reviewed':
       return 'ok';
     case 'secret.blocked':
+    case 'connector.failed':
       return 'bad';
     case 'secret.released':
       return 'warn';

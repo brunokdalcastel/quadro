@@ -82,6 +82,7 @@ export function templateFromTeam(store: Store, leadPaneId: string, name: string,
       ...(w.config.workerRole !== undefined && { workerRole: w.config.workerRole }),
       ...(w.config.context !== undefined && { context: w.config.context }),
       ...(w.config.roleId !== undefined && { roleId: w.config.roleId }),
+      ...(w.config.connectors !== undefined && { connectors: w.config.connectors }),
     })),
   };
 }

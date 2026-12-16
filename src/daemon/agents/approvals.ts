@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import type { Decision } from '../../shared/types.js';
+import type { ApprovalAction, Decision } from '../../shared/types.js';
 
 export interface PendingApproval {
   approvalId: string;
   paneId: string;
   title: string;
   detail: string;
+  /** Extra answers offered besides allow/deny. */
+  actions?: ApprovalAction[];
 }
 
 interface Entry extends PendingApproval {
@@ -21,13 +23,13 @@ export class Approvals {
   /** Registers a request; `onCreated` fires before the promise can settle. */
   request(
     paneId: string,
-    info: { title: string; detail: string },
+    info: { title: string; detail: string; actions?: readonly ApprovalAction[] | undefined },
     onCreated: (a: PendingApproval) => void = () => {},
   ): { approvalId: string; decision: Promise<Decision> } {
     const approvalId = `apr_${randomUUID()}`;
     let resolve!: (d: Decision) => void;
     const decision = new Promise<Decision>((r) => (resolve = r));
-    const entry: Entry = { approvalId, paneId, title: info.title, detail: info.detail, resolve };
+    const entry: Entry = { approvalId, paneId, title: info.title, detail: info.detail, ...(info.actions && info.actions.length > 0 && { actions: [...info.actions] }), resolve };
     this.entries.set(approvalId, entry);
     onCreated(entry);
     return { approvalId, decision };

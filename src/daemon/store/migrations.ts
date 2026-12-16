@@ -117,7 +117,7 @@ export const MIGRATIONS: readonly string[] = [
                 'archive',    (SELECT IFNULL(MAX(rowid), 0) FROM transcript_archive),
                 'notes',      (SELECT IFNULL(MAX(rowid), 0) FROM notes)));
   `,
-  // v9 (0.10, G5): project memory: facts (≤ 50, 8 KB) and the decision log (append-only, ≤ 500).
+  // v5 (0.10, G5): project memory: facts (≤ 50, 8 KB) and the decision log (append-only, ≤ 500).
   `
   CREATE TABLE project_memory (
     project_id TEXT NOT NULL,
@@ -128,6 +128,27 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (project_id, id)
   );
   CREATE INDEX idx_project_memory ON project_memory(project_id, kind, ts);
+  `,
+  // v6 (0.11, K1/K2): connector catalog (global), DPAPI-encrypted secrets and per-project enablement.
+  `
+  CREATE TABLE connectors (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL UNIQUE,
+    data       TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE connector_secrets (
+    connector_id TEXT NOT NULL REFERENCES connectors(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL,
+    cipher       BLOB NOT NULL,
+    PRIMARY KEY (connector_id, name)
+  );
+  CREATE TABLE project_connectors (
+    project_id   TEXT NOT NULL,
+    connector_id TEXT NOT NULL REFERENCES connectors(id) ON DELETE CASCADE,
+    PRIMARY KEY (project_id, connector_id)
+  );
   `,
 ];
 

@@ -63,6 +63,8 @@ export interface HandlerContext {
   requestShutdown: () => void;
   /** Called after a pane was deleted (releases orchestration waits on it). */
   onPaneClosed?: (paneId: string) => void;
+  /** Called after a project was closed (stops its connector servers). */
+  onProjectClosed?: (projectId: string) => void;
   /** Flags terminals left over from a previous boot so attach does not auto-start them. */
   resume?: ResumeTracker;
   usage?: UsageService;
@@ -141,6 +143,7 @@ export function registerHandlers(ctx: HandlerContext): void {
   router.register('projects.close', ({ id }) => {
     const project = need(store.projects.close(id), 'project');
     router.broadcast('project.updated', project);
+    ctx.onProjectClosed?.(id);
     return {};
   });
   router.register('projects.setViewport', ({ id, viewport }) => {

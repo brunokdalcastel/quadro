@@ -121,6 +121,18 @@ describe('transcriptModel.fromStored', () => {
     expect(reduce([], { type: 'user', text: 'live', from })[0]).toMatchObject({ from });
   });
 
+  it('keeps the "allow always" action and decision of connector approvals', () => {
+    const items = fromStored([
+      { seq: 1, kind: 'approval.request', text: 'Permitir x · y?', meta: { approvalId: 'a', detail: '{}', actions: ['allow_always', 'bogus'] }, ts: 1 },
+      { seq: 2, kind: 'approval.resolved', text: 'allow_always', meta: { approvalId: 'a' }, ts: 2 },
+      { seq: 3, kind: 'approval.request', text: 'Allow?', meta: { approvalId: 'b', detail: '{}' }, ts: 3 },
+    ]);
+    expect(items[0]).toMatchObject({ kind: 'approval', actions: ['allow_always'], decision: 'allow_always' });
+    expect(items[1]).not.toHaveProperty('actions');
+    const live = reduce([], { type: 'approval.request', approvalId: 'c', title: 't', detail: 'd', actions: ['allow_always'] });
+    expect(live[0]).toMatchObject({ actions: ['allow_always'] });
+  });
+
   it('tolerates rows without meta', () => {
     expect(fromStored([{ seq: 1, kind: 'turn.end', text: 'x', ts: 1 }])[0]).toMatchObject({ reason: 'completed' });
   });

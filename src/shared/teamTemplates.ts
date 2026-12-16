@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TeamRulesSchema } from './rules.js';
 import { TeamCharterSchema } from './teamCharter.js';
+import { ConnectorNameSchema } from './connectors.js';
 import { AgentIdSchema, ContextProfileSchema, WorkerRoleSchema } from './types.js';
 
 /** Most templates the user can keep (C4). */
@@ -37,6 +38,8 @@ export const TeamTemplateSchema = z.object({
         workerRole: WorkerRoleSchema.optional(),
         context: ContextProfileSchema.optional(),
         roleId: z.string().min(1).max(40).optional(),
+        /** Connector subset of the worker (0.11, K5). */
+        connectors: z.array(ConnectorNameSchema).max(20).optional(),
       }),
     )
     .max(TEMPLATE_WORKERS_MAX),

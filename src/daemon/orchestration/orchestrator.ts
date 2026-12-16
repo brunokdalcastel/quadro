@@ -25,6 +25,7 @@ import { SecretError, type SecretGate } from '../rules/secretGate.js';
 import { renderCharter, renderWorkerPreamble, type RoleSpec, type TeamCharter } from '../../shared/teamCharter.js';
 import { HANDOFF_INSTRUCTION, parseHandoff } from './handoff.js';
 import { criteriaDone, criteriaLine } from '../../shared/criteria.js';
+import { allowedConnectors, CONNECTORS_BRIEFING, projectConnectorNames, unknownInSubset } from '../connectors/access.js';
 import { isolateDecision, parallelRefusal, type TeamWorker } from './parallel.js';
 import { MemoryError, type ProjectMemoryService } from '../memory/projectMemory.js';
 import type { ReceiptCriterion } from '../../shared/types.js';
@@ -504,6 +505,7 @@ export class Orchestrator {
         ...(a.model !== undefined && { model: a.model }),
         ...(a.prompt.length <= 64 * 1024 && a.prompt.trim() !== '' && { briefing: a.prompt }),
         ...(role && { roleId: role.id }),
+        ...(a.connectors !== undefined && { connectors: [...new Set(a.connectors)] }),
       },
     });
     let worktree: Worktree | undefined;
@@ -538,14 +540,17 @@ export class Orchestrator {
     this.d.waits.markSent(pane.id);
     const memory = this.d.memory?.forWorker(m.projectId, a.memory ?? charter?.memory ?? 'facts+decisions');
     const preamble = renderWorkerPreamble({ role, ...(charter && { dont: charter.dont }), memory, handoff: HANDOFF_INSTRUCTION });
-    const prompt = [preamble, a.prompt, worktree ? isolatedBriefing(worktree) : '', a.role !== 'implementer' ? readOnlyBriefing(a.role) : ''].filter(Boolean).join('\n\n');
+    const projectConnectors = this.d.store.connectors ? projectConnectorNames(this.d.store.connectors, m.projectId) : [];
+    const workerConnectors = allowedConnectors({ role: 'worker', projectEnabled: projectConnectors, workerSubset: a.connectors });
+    const connectorsIgnored = a.connectors ? unknownInSubset(a.connectors, projectConnectors) : [];
+    const prompt = [preamble, a.prompt, worktree ? isolatedBriefing(worktree) : '', a.role !== 'implementer' ? readOnlyBriefing(a.role) : '', workerConnectors.length > 0 ? CONNECTORS_BRIEFING : ''].filter(Boolean).join('\n\n');
     try {
       await this.d.agents.send(pane.id, prompt, undefined, messageFrom(m, 'lead'));
     } catch (e) {
       this.d.waits.markClosed(pane.id);
       fail('BAD_REQUEST', `worker ${pane.number} started but the prompt was not delivered: ${e instanceof Error ? e.message : String(e)}`);
     }
-    return { workerId: pane.id, number: pane.number, role: a.role, ...(role && { roleId: role.id }), ...(this.d.retries && { retryCap: this.d.retries.state(pane.id).retry.cap }), ...(worktree && { worktree: worktree.path, branch: worktree.branch, base: worktree.base }), ...(worktree && iso.isolate && iso.reason !== undefined && { isolated: true, isolatedReason: iso.reason }), ...(isolationSkipped !== undefined && { isolationSkipped }) };
+    return { workerId: pane.id, number: pane.number, role: a.role, ...(role && { roleId: role.id }), ...(this.d.retries && { retryCap: this.d.retries.state(pane.id).retry.cap }), ...(worktree && { worktree: worktree.path, branch: worktree.branch, base: worktree.base }), ...(worktree && iso.isolate && iso.reason !== undefined && { isolated: true, isolatedReason: iso.reason }), ...(isolationSkipped !== undefined && { isolationSkipped }), ...(a.connectors !== undefined && { connectors: workerConnectors }), ...(connectorsIgnored.length > 0 && { connectorsIgnored: `not enabled in this project: ${connectorsIgnored.join(', ')}` }) };
   }
 
   /** The lead's workers with their agent status (for the parallel cap and auto isolation). */

@@ -153,6 +153,7 @@ O **Coordenador** fica na barra da direita e enxerga todos os times. Pergunte co
 - **Limite de cota por time.** Diga até quantos % da cota um time pode gastar; passou disso, ele pausa e te avisa.
 - **Modelos de time.** Salve um time que deu certo e recrie com um clique.
 - **Time guiado pelos 8 pilares (0.10).** Uma ficha diz o objetivo, os papéis, o que cada um entrega e quando a tarefa está pronta; o Quadro confere segredos no prompt, limita os workers em paralelo (3 por padrão), mede tokens por tarefa, guarda a memória do projeto e lembra de revisar o time.
+- **Conectores MCP sob demanda (0.11).** Cadastre GitHub, Postgres, Playwright e outros servidores MCP uma vez (busque no catálogo oficial ou importe do Claude Code e do Codex) e todos os agentes do projeto usam pelo Quadro. O servidor só liga quando alguém chama, os segredos ficam cifrados no Windows e cada ferramenta tem sua regra: liberar, perguntar ou bloquear.
 - **Terminais e notas** no mesmo canvas, ao lado dos agentes.
 - **Exporta qualquer conversa** em Markdown.
 - **Se atualiza sozinho**, conferindo o SHA-256 de cada versão antes de instalar.

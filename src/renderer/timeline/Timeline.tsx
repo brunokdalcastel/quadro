@@ -47,6 +47,10 @@ const ICON: Record<ProjectEventKind, IconName> = {
   'secret.blocked': 'stop',
   'secret.released': 'play',
   'team.reviewed': 'check',
+  'connector.started': 'play',
+  'connector.stopped': 'stop',
+  'connector.failed': 'stop',
+  'connector.call': 'wrench',
 };
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));

@@ -1,4 +1,18 @@
 import { ProjectMemorySchema } from './projectMemory.js';
+import {
+  ConnectorInputSchema,
+  ConnectorUpdateSchema,
+  ConnectorRuntimeSchema,
+  ConnectorTestResultSchema,
+  ConnectorViewSchema,
+  ImportApplyResultSchema,
+  ImportScanResultSchema,
+  ParsedServersSchema,
+  RegistrySearchResultSchema,
+  RuntimeCheckSchema,
+  ToolPolicyValueSchema,
+  VERSION_RE,
+} from './connectors.js';
 import { z } from 'zod';
 import { ImageAttachmentSchema, imagesBase64Size, MAX_IMAGES, MAX_TOTAL_IMAGES_BASE64 } from './images.js';
 import { UsageEntrySchema } from './usage.js';
@@ -14,6 +28,7 @@ import {
   AgentStatusSchema,
   ContextProfileSchema,
   CreatePaneSchema,
+  ApprovalActionSchema,
   DecisionSchema,
   GroupSchema,
   NoteSchema,
@@ -75,6 +90,7 @@ export const PendingApprovalSchema = z.object({
   paneId: z.string(),
   title: z.string(),
   detail: z.string(),
+  actions: z.array(ApprovalActionSchema).optional(),
 });
 export const AgentStateSchema = z.object({
   status: AgentStatusSchema,
@@ -451,6 +467,36 @@ export const Methods = {
   'clis.status': { params: Empty, result: z.array(CliStatusSchema) },
   /** Saves a custom executable path for a CLI ('' = automatic). */
   'clis.setPath': { params: z.object({ kind: z.enum(['claude', 'codex', 'agy']), path: z.string().max(1024) }), result: z.array(CliStatusSchema) },
+
+  // ---- connectors (0.11, K8): only the UI edits the catalog --------------------
+  /** Every connector (never a secret value); `inProject` when `projectId` is given. */
+  'connectors.list': { params: z.object({ projectId: z.string().optional() }), result: z.array(ConnectorViewSchema) },
+  'connectors.get': { params: z.object({ id: z.string() }), result: ConnectorViewSchema },
+  /** Creates (no `id`) or replaces a connector; encrypts new secrets; stops its servers if how it runs changed. */
+  'connectors.save': { params: z.object({ id: z.string().optional(), input: ConnectorInputSchema }), result: ConnectorViewSchema },
+  'connectors.delete': { params: z.object({ id: z.string() }), result: z.object({ ok: z.literal(true) }) },
+  /** The user's choice for one tool (always explicit). */
+  'connectors.setPolicy': { params: z.object({ id: z.string(), tool: z.string().min(1), policy: ToolPolicyValueSchema }), result: ConnectorViewSchema },
+  /** Enables or disables a connector in a project. */
+  'connectors.setProject': { params: z.object({ projectId: z.string(), id: z.string(), on: z.boolean() }), result: z.object({ ok: z.literal(true) }) },
+  /** Starts the server apart from any project, lists its tools and stops it. */
+  'connectors.test': { params: z.object({ id: z.string(), projectId: z.string().optional() }), result: ConnectorTestResultSchema },
+  /** Stops every running server of the connector now. */
+  'connectors.stop': { params: z.object({ id: z.string() }), result: z.object({ ok: z.literal(true) }) },
+  /** A pasted `mcpServers` JSON as connector inputs (nothing is saved). */
+  'connectors.parseJson': { params: z.object({ text: z.string().max(256 * 1024) }), result: ParsedServersSchema },
+  /** Whether the command (`npx`, `uvx`, `docker`, a path...) exists on this machine. */
+  'connectors.checkRuntime': { params: z.object({ command: z.string().min(1).max(1024) }), result: RuntimeCheckSchema },
+  /** Search the official MCP Registry (network GET, only when the user searches). Failure comes back in `error`. */
+  'connectors.search': { params: z.object({ query: z.string().trim().min(2).max(80), cursor: z.string().max(512).optional() }), result: RegistrySearchResultSchema },
+  /** Registry connectors whose pinned version is behind the registry's latest (asked when the screen opens). */
+  'connectors.checkUpdates': { params: z.object({}), result: z.array(ConnectorUpdateSchema) },
+  /** Pins a new version in the command (secrets and tool rules kept; running servers stop). */
+  'connectors.applyUpdate': { params: z.object({ id: z.string(), version: z.string().regex(VERSION_RE) }), result: ConnectorViewSchema },
+  /** Servers configured in Claude Code (`~/.claude.json`) and Codex (`config.toml`), read without changing them (K9). */
+  'connectors.importScan': { params: z.object({ projectId: z.string().optional() }), result: ImportScanResultSchema },
+  /** Imports the scanned servers named by `keys` (re-read on the daemon; secrets go straight to the vault). */
+  'connectors.importApply': { params: z.object({ projectId: z.string().optional(), keys: z.array(z.string().min(1).max(200)).min(1).max(100) }), result: ImportApplyResultSchema },
 } as const satisfies Record<string, { params: z.ZodType; result: z.ZodType }>;
 
 export type MethodName = keyof typeof Methods;
@@ -510,6 +556,10 @@ export const Topics = {
   'agent.commands': z.object({ paneId: z.string(), agent: AgentIdSchema }),
   /** A new entry of the project's event log (the timeline inserts it live). */
   'events.appended': z.object({ projectId: z.string(), event: ProjectEventSchema }),
+  /** Live state of the connector servers (0.11): the settings screen redraws its badges. */
+  'connectors.state': z.array(ConnectorRuntimeSchema),
+  /** The catalog changed (saved, deleted, a policy, a project switch or a new tools list): the screen reloads. */
+  'connectors.changed': z.object({ id: z.string().optional() }),
 } as const satisfies Record<string, z.ZodType>;
 
 export type TopicName = keyof typeof Topics;

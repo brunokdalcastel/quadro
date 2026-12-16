@@ -108,3 +108,28 @@ export function tryRecordEvent(
 export function paneEventData(pane: Pane): Record<string, unknown> {
   return pane.kind === 'agent' ? { paneKind: pane.kind, agent: pane.config.agent, role: pane.config.role } : { paneKind: pane.kind };
 }
+
+/**
+ * Records an event of a project that may have no pane (a connector shared by the whole project).
+ * With a pane that still exists it carries the pane's number, title and team, like {@link recordEvent}. Never throws.
+ */
+export function tryRecordProjectEvent(
+  store: Pick<Store, 'panes' | 'events'>,
+  log: Pick<Logger, 'warn'> | undefined,
+  projectId: string,
+  paneId: string | undefined,
+  kind: ProjectEventKind,
+  data: Record<string, unknown> = {},
+  now = Date.now(),
+): void {
+  const pane = paneId !== undefined ? store.panes.get(paneId) : undefined;
+  if (pane && pane.projectId === projectId) {
+    tryRecordEvent(store, log, pane, kind, data, now);
+    return;
+  }
+  try {
+    store.events.append({ projectId, ts: now, kind, data });
+  } catch (err) {
+    log?.warn('project event not recorded', { projectId, kind, err: err instanceof Error ? err.message : String(err) });
+  }
+}

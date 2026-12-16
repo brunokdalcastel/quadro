@@ -41,7 +41,12 @@ import { Receipts } from './receipts/receipts.js';
 import { AbsenceWatch } from './receipts/absence.js';
 import { RulesService } from './rules/rulesStore.js';
 import { ResumeTracker } from './agents/resume.js';
-import { paneEventData, ProjectEventRecorder } from './store/projectEvents.js';
+import { paneEventData, ProjectEventRecorder, tryRecordProjectEvent } from './store/projectEvents.js';
+import { ConnectorHub } from './connectors/hub.js';
+import { ConnectorService } from './connectors/service.js';
+import { ConnectorAdmin, registerConnectorRpc } from './connectors/rpc.js';
+import { createRegistryClient } from './connectors/registry.js';
+import { createVault } from './connectors/vault.js';
 import { SearchIndexer } from './store/searchIndexer.js';
 import { PaneSchema } from '../shared/types.js';
 
@@ -58,7 +63,7 @@ async function main(): Promise<void> {
   // 2. token, db
   const token = await loadOrCreateToken();
   const db = openDb(dbPath());
-  const store = createStore(db);
+  const store = createStore(db, log);
 
   // 3. server
   const startedAt = Date.now();
@@ -155,13 +160,41 @@ async function main(): Promise<void> {
   const orchestrator = new Orchestrator({ store, router, pty, agents, waits, log, guard, retries, commands: commandLog, flags: turnFlags, charterOf: (id) => charters.get(id), secrets, criteriaNow: (id) => receipts.criteriaNow(id), memory });
   const coordinatorTools = new CoordinatorTools({ store, router, agents, orchestrator, log, guard, memory });
   const leadEvents = new LeadEvents({ store, agents, log, isHeld: (id) => guard.isHeld(id) });
+  // Connectors (0.11): MCP servers started on first use, secrets from the DPAPI vault.
+  const connectorVault = createVault(log);
+  const connectorHub = new ConnectorHub({
+    repo: store.connectors,
+    vault: connectorVault,
+    log,
+    onState: (states) => router.broadcast('connectors.state', states),
+    events: (e) => {
+      if (e.projectId === undefined) return; // the settings "Testar" button belongs to no project
+      const data = e.kind === 'connector.started' ? { name: e.name, ms: e.ms } : { name: e.name, reason: e.reason };
+      tryRecordProjectEvent(store, log, e.projectId, e.paneId, e.kind, data);
+    },
+  });
+  const connectorRegistry = createRegistryClient();
+  const connectorService = new ConnectorService({
+    repo: store.connectors,
+    panes: store.panes,
+    projects: store.projects,
+    hub: connectorHub,
+    askUser: (paneId, title, detail, actions) => agents.askUser(paneId, title, detail, actions),
+    record: (projectId, paneId, data) => tryRecordProjectEvent(store, log, projectId, paneId, 'connector.call', data),
+    log,
+    registry: connectorRegistry,
+  });
+  registerConnectorRpc(
+    router,
+    new ConnectorAdmin({ repo: store.connectors, hub: connectorHub, vault: connectorVault, projects: store.projects, log, registry: connectorRegistry, changed: (id) => router.broadcast('connectors.changed', id !== undefined ? { id } : {}) }),
+  );
   usage.onUpdate(() => guard.evaluateAll());
   const http = createHttpServer({
     token,
     log,
     startedAt,
     resolvePaneToken: (t) => tokens.resolve(t),
-    control: createControlHandler({ agents, log, orchestrator, coordinatorTools }),
+    control: createControlHandler({ agents, log, orchestrator, coordinatorTools, connectors: connectorService }),
   });
   const ws = attachWebSocket(http, { token, router, log });
 
@@ -180,6 +213,7 @@ async function main(): Promise<void> {
     indexer.stop();
     leadEvents.dispose(); // leads exiting now must not wake the coordinator
     await agents.stopAll();
+    await connectorHub.stopAll();
     await pty.closeAll();
     db.close();
     await removeDaemonInfo();
@@ -232,13 +266,15 @@ async function main(): Promise<void> {
     rules.forgetPane(id);
     charters.forget(id);
     secrets.forget(id);
-  } });
+    void connectorHub.stopPane(id);
+  }, onProjectClosed: (id) => void connectorHub.stopProject(id) });
 
   port = await listenLoopback(http);
   usage.start();
   void indexer.start().catch((e) => log.warn('search backfill failed', { err: e instanceof Error ? e.message : String(e) }));
   guard.start();
   absence.start();
+  connectorHub.start();
   // Worktrees no pane uses any more are only logged: deleting work is the user's call (B1).
   void (async () => {
     const projects = store.projects.recent(100);

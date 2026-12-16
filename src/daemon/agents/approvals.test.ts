@@ -3,6 +3,17 @@ import { PaneTokens } from '../control/paneTokens.js';
 import { Approvals } from './approvals.js';
 
 describe('Approvals', () => {
+  it('keeps the extra actions of a request (connector "allow always")', async () => {
+    const a = new Approvals();
+    const plain = a.request('p1', { title: 't', detail: 'd' });
+    const withAlways = a.request('p1', { title: 't', detail: 'd', actions: ['allow_always'] });
+    const pending = a.pending('p1');
+    expect(pending.find((p) => p.approvalId === plain.approvalId)).not.toHaveProperty('actions');
+    expect(pending.find((p) => p.approvalId === withAlways.approvalId)?.actions).toEqual(['allow_always']);
+    a.resolve(withAlways.approvalId, 'allow_always');
+    await expect(withAlways.decision).resolves.toBe('allow_always');
+  });
+
   it('resolves the promise with the decision, once', async () => {
     const seen: string[] = [];
     const a = new Approvals((p, d) => seen.push(`${p.approvalId}:${d}`));

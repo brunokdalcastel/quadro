@@ -1,7 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { isCoordinatorToolName, isToolName, LONG_TOOLS } from '../../shared/mcpSchemas.js';
+import { ConnectorToolSchemas, isConnectorToolName, isCoordinatorToolName, isToolName, LONG_TOOLS } from '../../shared/mcpSchemas.js';
 import type { AgentManager } from '../agents/agentManager.js';
+import type { ConnectorService } from '../connectors/service.js';
 import type { Logger } from '../log.js';
 import type { CoordinatorTools } from '../orchestration/coordinatorTools.js';
 import { OrchestratorError, type Orchestrator } from '../orchestration/orchestrator.js';
@@ -50,6 +51,9 @@ function startKeepAlive(res: ServerResponse): () => void {
   return () => clearInterval(timer);
 }
 
+/** `/control/connectors/<op>` → the MCP tool it serves. */
+const CONNECTOR_ROUTES: Record<string, string | undefined> = { list: 'list_connectors', describe: 'describe_connector', call: 'call_connector', search: 'search_connectors' };
+
 const PermissionBodySchema = z.object({
   tool_name: z.string().min(1).max(200),
   input: z.unknown(),
@@ -82,7 +86,7 @@ class BodyError extends Error {
 }
 
 /** /control/* handlers. The caller is already authenticated by its pane token. */
-export function createControlHandler(deps: { agents: AgentManager; log: Logger; orchestrator?: Orchestrator; coordinatorTools?: CoordinatorTools; limiter?: RateLimiter }) {
+export function createControlHandler(deps: { agents: AgentManager; log: Logger; orchestrator?: Orchestrator; coordinatorTools?: CoordinatorTools; connectors?: ConnectorService; limiter?: RateLimiter }) {
   const limiter = deps.limiter ?? new RateLimiter();
   return async (req: IncomingMessage, res: ServerResponse, url: URL, caller: ControlCaller): Promise<void> => {
     if (req.method === 'GET' && url.pathname === '/control/whoami') {
@@ -115,6 +119,46 @@ export function createControlHandler(deps: { agents: AgentManager; log: Logger; 
       finished = true;
       stopKeepAlive();
       if (!res.destroyed) res.end(JSON.stringify(result));
+      return;
+    }
+
+    // Connector gateway (0.11): every role reads and calls; the pane comes from the token, never the body.
+    const con = /^\/control\/connectors\/([a-z_]+)$/.exec(url.pathname);
+    if (req.method === 'POST' && con) {
+      const op = con[1] as string;
+      const name = CONNECTOR_ROUTES[op];
+      if (!deps.connectors || name === undefined || !isConnectorToolName(name)) return sendJson(res, 404, { error: 'unknown connector operation' });
+      if (!limiter.allow(caller.paneId)) return sendJson(res, 429, { error: 'rate limit exceeded (60 tool calls per minute)' });
+      let parsed;
+      try {
+        parsed = ConnectorToolSchemas[name].safeParse(await readJson(req));
+      } catch (e) {
+        if (e instanceof BodyError) return sendJson(res, e.status, { error: e.message });
+        throw e;
+      }
+      if (!parsed.success) return sendJson(res, 400, { error: `invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')}` });
+      const svc = deps.connectors;
+      const a = parsed.data as Record<string, unknown>;
+      if (name !== 'call_connector') {
+        const result =
+          name === 'list_connectors'
+            ? await svc.list(caller.paneId)
+            : name === 'describe_connector'
+              ? await svc.describe(caller.paneId, a['name'] as string, a['tool'] as string | undefined)
+              : await svc.search(caller.paneId, a['query'] as string);
+        return sendJson(res, 200, { ok: true, result });
+      }
+      // A call may wait for the user's approval and for a slow tool: keep the response alive meanwhile.
+      let approvalId: string | undefined;
+      let finished = false;
+      const stopKeepAlive = startKeepAlive(res);
+      res.once('close', () => {
+        if (!finished && approvalId) deps.agents.cancelApproval(approvalId);
+      });
+      const result = await svc.call(caller.paneId, a['name'] as string, a['tool'] as string, a['args'] as Record<string, unknown>, a['maxBytes'] as number | undefined, (id) => (approvalId = id));
+      finished = true;
+      stopKeepAlive();
+      if (!res.destroyed) res.end(JSON.stringify({ ok: true, result }));
       return;
     }
 

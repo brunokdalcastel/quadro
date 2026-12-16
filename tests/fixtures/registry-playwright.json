@@ -1,0 +1,293 @@
+{
+  "servers": [
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "app.universalmcp/playwright",
+        "description": "Connect Playwright to ChatGPT, Claude & Copilot via Universal MCP. Zero stored business records.",
+        "title": "Playwright (Universal MCP)",
+        "repository": {
+          "url": "https://github.com/LancasterAgentic/universalmcp",
+          "source": "github"
+        },
+        "version": "1.0.0",
+        "websiteUrl": "https://universalmcp.app/mcp/playwright",
+        "icons": [
+          {
+            "src": "https://universalmcp.app/logo.png",
+            "mimeType": "image/png",
+            "sizes": [
+              "512x512"
+            ]
+          }
+        ],
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://api.universalmcp.app/mcp/playwright"
+          }
+        ],
+        "_meta": {
+          "io.modelcontextprotocol.registry/publisher-provided": {
+            "app.universalmcp": {
+              "category": "AI, Data & Automation",
+              "operator": "Lancaster Agentic LLC",
+              "privacyUrl": "https://universalmcp.app/privacy",
+              "supportEmail": "support@universalmcp.app",
+              "termsUrl": "https://universalmcp.app/terms",
+              "vaultSecurity": "Zero business records stored at rest; OAuth tokens and API keys are envelope-encrypted."
+            }
+          }
+        }
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-12-10T13:37:18.589877Z",
+          "publishedAt": "2026-12-10T13:37:18.589877Z",
+          "updatedAt": "2026-12-10T13:37:18.589877Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "com.clauxel.playwrightselectorguard/playwrightselectorguard-mcp",
+        "description": "Playwright selector risk checks with healing suggestions and receipts.",
+        "repository": {
+          "url": "https://github.com/clauxel/playwright-selector-guard-mcp",
+          "source": "github"
+        },
+        "version": "1.0.0",
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://playwrightselectorguard.clauxel.com/mcp",
+            "headers": [
+              {
+                "description": "Bearer token from the product website.",
+                "name": "Authorization"
+              }
+            ]
+          }
+        ],
+        "_meta": {
+          "io.modelcontextprotocol.registry/publisher-provided": {
+            "server_card_url": "https://playwrightselectorguard.clauxel.com/server-card.json",
+            "tags": [
+              "playwright",
+              "selector-healing",
+              "browser-automation",
+              "remote-mcp"
+            ],
+            "title": "Playwright Selector Guard MCP"
+          }
+        }
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-05-19T18:43:54.687989Z",
+          "publishedAt": "2026-05-19T18:43:54.687989Z",
+          "updatedAt": "2026-05-19T18:43:54.687989Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "com.microsoft/playwright-cloud-browsers",
+        "description": "Managed Playwright cloud browsers for scalable browser automation and AI agent workflows",
+        "title": "Playwright Cloud Browsers",
+        "repository": {
+          "url": "https://github.com/Azure/playwright-workspaces/",
+          "source": "github"
+        },
+        "version": "1.0.1",
+        "websiteUrl": "https://aka.ms/pww/mcp/docs",
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://{region}.mcp.playwright.microsoft.com/playwrightworkspaces/{workspaceId}/mcp",
+            "variables": {
+              "region": {
+                "description": "Azure region hosting the Playwright workspace",
+                "isRequired": true,
+                "placeholder": "eastus"
+              },
+              "workspaceId": {
+                "description": "Playwright workspace ID",
+                "isRequired": true
+              }
+            }
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-10-27T07:53:59.419104Z",
+          "publishedAt": "2026-10-27T07:53:59.419104Z",
+          "updatedAt": "2026-10-27T07:53:59.419104Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "com.playwrightgen/playwrightgen",
+        "description": "Approved test intent, reviewed Playwright automation and run evidence, inside your editor.",
+        "title": "PlaywrightGen",
+        "repository": {
+          "url": "https://github.com/hmamut39/playwrightgen",
+          "source": "github"
+        },
+        "version": "1.0.0",
+        "websiteUrl": "https://playwrightgen.com/mcp",
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://playwrightgen.com/api/mcp",
+            "headers": [
+              {
+                "description": "Bearer <token>, where the token is the personal editor token from your project's Automation page in PlaywrightGen. It speaks for you, proposes but never approves, and stops working when your access ends.",
+                "isRequired": true,
+                "isSecret": true,
+                "name": "Authorization"
+              }
+            ]
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-09-20T13:48:34.38579Z",
+          "publishedAt": "2026-09-20T13:48:34.38579Z",
+          "updatedAt": "2026-09-20T13:48:34.38579Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+        "name": "com.pulsemcp/playwright-stealth",
+        "description": "Browser automation using Playwright with optional stealth mode to bypass anti-bot protection.",
+        "repository": {
+          "url": "https://github.com/pulsemcp/mcp-servers",
+          "source": "github",
+          "subfolder": "experimental/playwright-stealth"
+        },
+        "version": "0.2.3",
+        "packages": [
+          {
+            "registryType": "npm",
+            "registryBaseUrl": "https://registry.npmjs.org",
+            "identifier": "playwright-stealth-mcp-server",
+            "version": "0.2.3",
+            "runtimeHint": "npx",
+            "transport": {
+              "type": "stdio"
+            },
+            "runtimeArguments": [
+              {
+                "type": "positional",
+                "value": "-y"
+              }
+            ],
+            "environmentVariables": [
+              {
+                "description": "Enable stealth mode with anti-detection measures.",
+                "default": "false",
+                "name": "STEALTH_MODE"
+              },
+              {
+                "description": "Custom User-Agent string for stealth mode.",
+                "name": "STEALTH_USER_AGENT"
+              },
+              {
+                "description": "Mask Linux in User-Agent as Windows to avoid fingerprint mismatch.",
+                "default": "true",
+                "name": "STEALTH_MASK_LINUX"
+              },
+              {
+                "description": "Custom locale for Accept-Language header in stealth mode.",
+                "default": "en-US,en",
+                "name": "STEALTH_LOCALE"
+              },
+              {
+                "description": "Run browser in headless mode.",
+                "default": "true",
+                "name": "HEADLESS"
+              },
+              {
+                "description": "Default timeout for Playwright actions in milliseconds.",
+                "default": "30000",
+                "name": "TIMEOUT"
+              },
+              {
+                "description": "Default timeout for page navigation in milliseconds.",
+                "default": "60000",
+                "name": "NAVIGATION_TIMEOUT"
+              },
+              {
+                "description": "Directory for storing screenshots.",
+                "default": "/tmp/playwright-screenshots",
+                "name": "SCREENSHOT_STORAGE_PATH"
+              },
+              {
+                "description": "Directory for storing video recordings.",
+                "default": "/tmp/playwright-videos",
+                "name": "VIDEO_STORAGE_PATH"
+              },
+              {
+                "description": "Proxy server URL for connections.",
+                "name": "PROXY_URL"
+              },
+              {
+                "description": "Proxy authentication username.",
+                "isSecret": true,
+                "name": "PROXY_USERNAME"
+              },
+              {
+                "description": "Proxy authentication password.",
+                "isSecret": true,
+                "name": "PROXY_PASSWORD"
+              },
+              {
+                "description": "Comma-separated list of hosts to bypass proxy.",
+                "name": "PROXY_BYPASS"
+              },
+              {
+                "description": "Comma-separated list of browser permissions to grant.",
+                "name": "BROWSER_PERMISSIONS"
+              },
+              {
+                "description": "Ignore HTTPS certificate errors.",
+                "default": "true",
+                "name": "IGNORE_HTTPS_ERRORS"
+              }
+            ]
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-06-17T03:55:54.799777Z",
+          "publishedAt": "2026-06-17T03:55:54.799777Z",
+          "updatedAt": "2026-06-17T03:55:54.799777Z",
+          "isLatest": true
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "nextCursor": "com.pulsemcp/playwright-stealth:0.2.3",
+    "count": 5
+  }
+}

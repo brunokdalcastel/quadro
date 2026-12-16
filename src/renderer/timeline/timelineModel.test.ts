@@ -99,3 +99,16 @@ describe('filters and paging', () => {
     expect(appendPage([b, a], [a, c])).toEqual([b, a, c]);
   });
 });
+
+describe('connector events (0.11)', () => {
+  it('labels start, stop, failure and calls', () => {
+    expect(eventLabel({ kind: 'connector.started', data: { name: 'github', ms: 1500 } })).toBe('conector github ligado em 1,5 s');
+    expect(eventLabel({ kind: 'connector.stopped', data: { name: 'github', reason: 'idle' } })).toBe('conector github desligado (ocioso)');
+    expect(eventLabel({ kind: 'connector.stopped', data: { name: 'github', reason: '???' } })).toBe('conector github desligado');
+    expect(eventLabel({ kind: 'connector.failed', data: { name: 'x', reason: 'spawn ENOENT' } })).toBe('conector x falhou: spawn ENOENT');
+    expect(eventLabel({ kind: 'connector.call', data: { name: 'github', tool: 'list_issues', ms: 42, result: 'ok' } })).toBe('usou github · list_issues — 42 ms');
+    expect(eventLabel({ kind: 'connector.call', data: { name: 'github', tool: 'create_issue', result: 'denied' } })).toBe('usou github · create_issue (recusada)');
+    expect(eventTone('connector.failed')).toBe('bad');
+    expect(kindsOf(['connectors'])).toEqual(['connector.started', 'connector.stopped', 'connector.failed', 'connector.call']);
+  });
+});

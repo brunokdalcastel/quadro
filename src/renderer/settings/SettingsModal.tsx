@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon.js';
 import { daemon } from '../daemon/client.js';
 import { useStore } from '../state/store.js';
 import { resolveSection, SETTINGS_SECTIONS } from './sections.js';
+import { ConnectorsSection } from './connectors/ConnectorsSection.js';
 import { MemorySection } from './MemorySection.js';
 import { RulesSection } from './RulesSection.js';
 import { UpdatesSection } from './UpdatesSection.js';
@@ -57,6 +58,7 @@ export function SettingsModal() {
           <div className="set-content">{section.id === 'updates' && <UpdatesSection version={version} />}
             {section.id === 'rules' && <RulesSection />}
             {section.id === 'memory' && <MemorySection />}
+            {section.id === 'connectors' && <ConnectorsSection />}
           </div>
         </section>
       </div>

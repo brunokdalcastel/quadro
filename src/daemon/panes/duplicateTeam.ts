@@ -102,6 +102,7 @@ export interface WorkerSpec {
   workerRole?: WorkerRole | undefined;
   context?: ContextProfile | undefined;
   roleId?: string | undefined;
+  connectors?: string[] | undefined;
 }
 
 /**
@@ -130,6 +131,7 @@ export async function spawnWorkers(deps: DuplicateTeamDeps, lead: AgentPane, wor
         ...(w.briefing !== undefined && { briefing: w.briefing }),
         ...(w.context !== undefined && { context: w.context }),
         ...(w.roleId !== undefined && { roleId: w.roleId }),
+        ...(w.connectors !== undefined && { connectors: w.connectors }),
       },
     });
     try {
@@ -193,7 +195,7 @@ export async function duplicateTeam(deps: DuplicateTeamDeps, leadId: string): Pr
   const own = await spawnWorkers(
     deps,
     copy,
-    workers.map((w) => ({ agent: w.config.agent, model: w.config.model, permissionMode: w.config.permissionMode, title: w.title, briefing: w.config.briefing, workerRole: w.config.workerRole, context: w.config.context, roleId: w.config.roleId })),
+    workers.map((w) => ({ agent: w.config.agent, model: w.config.model, permissionMode: w.config.permissionMode, title: w.title, briefing: w.config.briefing, workerRole: w.config.workerRole, context: w.config.context, roleId: w.config.roleId, connectors: w.config.connectors })),
   );
 
   if (briefing !== undefined) {

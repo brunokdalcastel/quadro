@@ -1,6 +1,6 @@
 // End-to-end test of the packaged app (dist/win-unpacked) driven over CDP, with fake agent CLIs.
 // Scenarios: window + canvas, terminal echo, fake Claude reply, permission approval, "Mudanças" tab (edit + revert), palette/search, timeline,
-// window restart with the daemon kept alive, slash menu, lean context switch, and daemon.shutdown leaving nothing behind. Only processes this script started are killed.
+// window restart with the daemon kept alive, slash menu, lean context switch, context meter, connectors (settings + approval), and daemon.shutdown leaving nothing behind. Only processes this script started are killed.
 // Usage: npm run test:e2e   (needs `npm run package` first; QUADRO_EXE overrides the app path)
 import { execFileSync, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -484,7 +484,55 @@ try {
     await cdp.waitFor(`${meter}?.textContent === 'Contexto 75%' && !!${hint}`, 20_000, 'new conversation: meter and hint again');
   });
 
-  await scenario('14. daemon.shutdown e nenhum processo do e2e fica vivo', async () => {
+  await scenario('14. conectores: cadastrar à mão, Testar, ligar no projeto; o agente chama, Sempre liberar e a 2ª chamada passa direto', async () => {
+    const input = '.pane-agent [data-testid="composer-input"]';
+    const projectId = (await rpc.call('projects.list', {}))[0].id;
+    // Settings → Conectores
+    await cdp.click('.titlebar [title^="Configurações"]');
+    await cdp.waitFor(`!!document.querySelector('.settings')`, 5_000, 'settings open');
+    await cdp.evaluate(`[...document.querySelectorAll('.set-nav-item')].find((b) => b.textContent.includes('Conectores')).click()`);
+    await cdp.waitFor(`!!document.querySelector('[data-testid="connectors-section"]')`, 5_000, 'connectors section');
+    // a new connector by hand: the fake MCP server on this Node
+    await cdp.click('[data-testid="connectors-new"]');
+    await cdp.type('[data-testid="cf-name"]', 'fake');
+    await cdp.type('[data-testid="cf-command"]', process.execPath);
+    await cdp.type('[data-testid="cf-args"]', join(root, 'tests', 'fixtures', 'fake-mcp-server.mjs'));
+    await cdp.waitFor(`document.querySelector('[data-testid="cf-preview"]')?.textContent.includes('fake-mcp-server.mjs')`, 5_000, 'command preview');
+    await cdp.click('[data-testid="cf-save"]');
+    const row = `document.querySelector('[data-testid="connector-row"][data-name="fake"]')`;
+    await cdp.waitFor(`!!${row}`, 10_000, 'connector in the list');
+    // Testar: starts apart from the project, lists the 6 tools and stops
+    await cdp.click('[data-testid="connector-row"][data-name="fake"] [data-testid="connector-test"]');
+    await cdp.waitFor(`${row}.querySelector('[data-testid="connector-test-result"]')?.textContent.includes('6 ferramentas')`, 60_000, 'test result with 6 tools');
+    await cdp.waitFor(`${row}.dataset.state === 'stopped'`, 10_000, 'stopped after the test');
+    await cdp.click('[data-testid="connector-row"][data-name="fake"] [data-testid="connector-tools"]');
+    await cdp.waitFor(`${row}.querySelectorAll('[data-testid="tool-policy"]').length === 6`, 5_000, 'tool policies table');
+    await cdp.click('[data-testid="connector-row"][data-name="fake"] [data-testid="connector-in-project"]');
+    await cdp.waitFor(`${row}.querySelector('[data-testid="connector-in-project"]').checked`, 5_000, 'enabled in the project');
+    const listed = await rpc.call('connectors.list', { projectId });
+    if (!listed.some((c) => c.name === 'fake' && c.inProject)) throw new Error('connectors.list does not show it in the project');
+    await shot('connectors');
+    await cdp.key('Escape');
+    await cdp.waitFor(`!document.querySelector('.settings')`, 5_000, 'settings closed');
+    // the agent calls write_thing (no readOnlyHint): approval with "Sempre liberar"
+    await cdp.waitFor(`!!document.querySelector('${input}:not([disabled])')`, 20_000, 'agent idle');
+    await cdp.type(input, 'usa o conector [fake:connector]');
+    await cdp.click('.pane-agent [data-testid="composer-send"]');
+    await cdp.click('.pane-agent [data-testid="approval-allow-always"]');
+    await cdp.waitFor(`${transcriptText}.includes('Conector respondeu: wrote e2e')`, 60_000, 'reply after the approval');
+    const policy = (await rpc.call('connectors.list', {})).find((c) => c.name === 'fake')?.toolPolicies?.write_thing;
+    if (policy?.policy !== 'allow' || !policy.explicit) throw new Error(`write_thing policy ${JSON.stringify(policy)}`);
+    // second call: no question
+    await cdp.waitFor(`!!document.querySelector('${input}:not([disabled])')`, 20_000, 'agent idle again');
+    await cdp.type(input, 'de novo [fake:connector]');
+    await cdp.click('.pane-agent [data-testid="composer-send"]');
+    await cdp.waitFor(`(${transcriptText}.match(/Conector respondeu: wrote e2e/g) ?? []).length === 2`, 30_000, 'second reply without approval');
+    if (await cdp.evaluate(`!!document.querySelector('.pane-agent [data-testid="approval-allow-always"]')`)) throw new Error('the second call asked again');
+    const state = (await rpc.call('connectors.list', {})).find((c) => c.name === 'fake')?.state;
+    return `servidor ${state} após as chamadas`;
+  });
+
+  await scenario('15. daemon.shutdown e nenhum processo do e2e fica vivo', async () => {
     // Daemon children now: the shell of the terminal and the fake agent, besides the app and the daemon.
     const before = ourProcesses([...ours]);
     for (const pid of before) ours.add(pid);

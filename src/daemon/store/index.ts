@@ -1,4 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { nullLogger, type Logger } from '../log.js';
+import { createConnectorsRepo } from './repos/connectorsRepo.js';
 import { createEventsRepo } from './repos/eventsRepo.js';
 import { createGroupsRepo } from './repos/groupsRepo.js';
 import { createMemoryRepo } from './repos/memoryRepo.js';
@@ -9,7 +11,7 @@ import { createSearchRepo } from './repos/searchRepo.js';
 import { createSettingsRepo } from './repos/settingsRepo.js';
 import { createTranscriptRepo } from './repos/transcriptRepo.js';
 
-export function createStore(db: DatabaseSync) {
+export function createStore(db: DatabaseSync, log: Logger = nullLogger) {
   return {
     db,
     projects: createProjectsRepo(db),
@@ -21,6 +23,7 @@ export function createStore(db: DatabaseSync) {
     search: createSearchRepo(db),
     events: createEventsRepo(db),
     memory: createMemoryRepo(db),
+    connectors: createConnectorsRepo(db, log),
   };
 }
 export type Store = ReturnType<typeof createStore>;

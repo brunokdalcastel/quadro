@@ -1,5 +1,5 @@
 import { TRANSCRIPT_MAX_ITEMS } from '../../../shared/limits.js';
-import { LeadEventSchema, MessageFromSchema, ReceiptCommandSchema, ReceiptCriterionSchema, ReceiptSuspiciousSchema, type AgentEvent, type Decision, type LeadEvent, type MessageFrom, type ReceiptCommand, type ReceiptCriterion, type ReceiptSuspicious } from '../../../shared/types.js';
+import { LeadEventSchema, MessageFromSchema, ReceiptCommandSchema, ReceiptCriterionSchema, ReceiptSuspiciousSchema, type AgentEvent, type ApprovalAction, type Decision, type LeadEvent, type MessageFrom, type ReceiptCommand, type ReceiptCriterion, type ReceiptSuspicious } from '../../../shared/types.js';
 
 interface Base {
   /** Stable React key. */
@@ -13,7 +13,7 @@ export type Item =
   | (Base & { kind: 'user'; text: string; thumbs?: string[]; from?: MessageFrom })
   | (Base & { kind: 'assistant'; itemId: string; text: string; streaming: boolean })
   | (Base & { kind: 'tool'; itemId: string; name: string; input: unknown; done: boolean; ok: boolean; output: string })
-  | (Base & { kind: 'approval'; approvalId: string; title: string; detail: string; decision?: Decision })
+  | (Base & { kind: 'approval'; approvalId: string; title: string; detail: string; actions?: ApprovalAction[]; decision?: Decision })
   | (Base & { kind: 'error'; text: string })
   | (Base & { kind: 'guard'; rule: string; path: string; released: boolean })
   | (Base & { kind: 'guardFlag'; rule: string; paths: string[] })
@@ -103,7 +103,7 @@ export function reduce(items: Item[], e: AgentEvent, ts: number = Date.now(), se
 
     case 'approval.request':
       if (items.some((x) => x.kind === 'approval' && x.approvalId === e.approvalId)) return items;
-      return cap([...items, { ...base, kind: 'approval', approvalId: e.approvalId, title: e.title, detail: e.detail }]);
+      return cap([...items, { ...base, kind: 'approval', approvalId: e.approvalId, title: e.title, detail: e.detail, ...(e.actions && { actions: e.actions }) }]);
 
     case 'approval.resolved': {
       const i = findLast(items, (x): x is Approval => x.kind === 'approval' && x.approvalId === e.approvalId);
@@ -163,9 +163,9 @@ export function storedToEvent(r: StoredItem): AgentEvent | undefined {
     case 'tool.end':
       return { type: 'tool.end', itemId: str(meta['itemId']), ok: meta['ok'] !== false, output: r.text };
     case 'approval.request':
-      return { type: 'approval.request', approvalId: str(meta['approvalId']), title: r.text, detail: str(meta['detail']) };
+      return { type: 'approval.request', approvalId: str(meta['approvalId']), title: r.text, detail: str(meta['detail']), ...(Array.isArray(meta['actions']) && meta['actions'].includes('allow_always') && { actions: ['allow_always' as const] }) };
     case 'approval.resolved':
-      return { type: 'approval.resolved', approvalId: str(meta['approvalId']), decision: r.text === 'allow' ? 'allow' : 'deny' };
+      return { type: 'approval.resolved', approvalId: str(meta['approvalId']), decision: r.text === 'allow' || r.text === 'allow_always' ? r.text : 'deny' };
     case 'turn.end': {
       const reason = meta['reason'];
       return { type: 'turn.end', reason: reason === 'interrupted' || reason === 'error' ? reason : 'completed', lastText: r.text };

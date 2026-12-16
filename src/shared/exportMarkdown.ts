@@ -133,7 +133,7 @@ export function transcriptToMarkdown(meta: ExportMeta, items: ExportItem[], maxB
       }
       case 'approval.request': {
         const decision = approvals.get(str(m['approvalId']));
-        const state = decision === undefined ? 'sem resposta' : decision === 'allow' ? 'permitida' : 'negada';
+        const state = decision === undefined ? 'sem resposta' : decision === 'allow' ? 'permitida' : decision === 'allow_always' ? 'permitida (sempre liberar)' : 'negada';
         note(`aprovação: ${it.text} — ${state}`);
         break;
       }

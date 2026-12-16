@@ -1,6 +1,6 @@
 # Guia de uso do Quadro
 
-Versão 0.10.2. Este guia mostra como usar o Quadro no dia a dia. A instalação está no [README](../README.md); atualizações e onde ficam os dados, em [Arquitetura](Arquitetura.md).
+Versão 0.11.0. Este guia mostra como usar o Quadro no dia a dia. A instalação está no [README](../README.md); atualizações e onde ficam os dados, em [Arquitetura](Arquitetura.md).
 
 ## Sumário
 
@@ -17,6 +17,7 @@ Versão 0.10.2. Este guia mostra como usar o Quadro no dia a dia. A instalação
     - [10b. Regras e travas (0.8)](#10b-regras-e-travas-08)
     - [10c. Contexto enxuto e medidor (0.9)](#10c-contexto-enxuto-e-medidor-09)
     - [10d. Time guiado pelos 8 pilares (0.10)](#10d-time-guiado-pelos-8-pilares-010)
+    - [10e. Conectores MCP (0.11)](#10e-conectores-mcp-011)
 11. [Exportar conversas e modelos de time](#11-exportar-conversas-e-modelos-de-time)
 12. [Terminais, notas e prompts salvos](#12-terminais-notas-e-prompts-salvos)
 13. [Fechar, sair e retomar](#13-fechar-sair-e-retomar)
@@ -272,6 +273,44 @@ O líder (e o Coordenador) guarda **fatos** ("o projeto usa pnpm") e **decisões
 
 A cada N tarefas ou N dias (o que vier primeiro; padrão 10 tarefas ou 14 dias), o líder recebe um aviso "Revisão do time" com um resumo desde a última revisão: tarefas, tokens médios e máximos, workers que bateram o teto de correções, handoffs faltando ou bloqueados, alarmes e critérios conferidos. As sugestões vêm de regras fixas, por exemplo "dividir a tarefa" ou "adicionar um critério de comando". No rodapé aparece o chip **Revisar o time**: abra, leia, escreva uma nota se quiser e clique em **Marcar como revisado**. A nota vira uma decisão na memória do projeto e a contagem recomeça.
 
+## 10e. Conectores MCP (0.11)
+
+Conectores são servidores MCP (GitHub, Postgres, Playwright…) que você cadastra **uma vez** no Quadro e que todos os agentes do projeto usam pelo MCP do próprio Quadro, sem configurar nada em cada CLI. O servidor só liga quando um agente chama uma ferramenta dele e desliga sozinho depois de 5 minutos parado, então não pesa no contexto nem na memória enquanto ninguém usa.
+
+Tudo fica em **Configurações › Conectores**, em três abas:
+
+- **Meus conectores.** O catálogo: nome, origem, estado ao vivo (desligado, ligando, ligado, falhou) e a chave **neste projeto**. Os botões são **Testar** (liga, lista as ferramentas e desliga), **Editar**, **Ferramentas**, **Desligar agora** e **Apagar**. **Novo conector** abre o formulário em branco, com **Colar JSON** para aproveitar o bloco `mcpServers` do README de um servidor.
+- **Buscar.** Procura no catálogo oficial de servidores MCP (`registry.modelcontextprotocol.io`). **Adicionar** abre o formulário já preenchido (`npx`, `uvx` ou `docker`, com a versão fixada) e o aviso de confiança. Quando sai uma versão nova, a lista mostra o selo "versão nova" e o botão **Atualizar**, que troca só a versão e mantém segredos e regras.
+- **Importar.** Lista os servidores que você já tem no Claude Code (`~/.claude.json`, os seus e os deste projeto) e no Codex (`~/.codex/config.toml`). Marque os que quer e clique em **Importar selecionados**. O Quadro só lê esses arquivos, nunca muda nada neles. Os que já existem no catálogo (mesmo comando) aparecem como "já adicionado"; os desligados no Codex vêm desmarcados.
+
+### Segredos
+
+Uma variável marcada como **é segredo** vai para o cofre do Quadro, cifrada com a proteção de dados do Windows para o seu usuário (DPAPI). Na tela aparece só "definido", com as opções de trocar ou apagar. Na busca e na importação, variáveis com nome de segredo (`TOKEN`, `KEY`, `SECRET`, `PASSWORD`, `PAT`) ou valor com cara de credencial já chegam marcadas. O segredo vai para o servidor só pelo ambiente, nunca pela linha de comando, e o servidor não herda o ambiente do Quadro: só recebe as variáveis que você cadastrou.
+
+### Quem usa
+
+- Um projeto novo começa **sem conectores**. Ligue cada um na chave **neste projeto**.
+- Líder, workers, Coordenador e agentes sozinhos veem os conectores ligados no projeto pelas ferramentas `list_connectors`, `describe_connector` e `call_connector`. O líder pode dar a um worker só os conectores da tarefa (`spawn_worker` com `connectors`; lista vazia = nenhum).
+- Por padrão o servidor é **compartilhado pelo projeto** (um processo para todos os painéis). Em Editar dá para trocar para **um por painel**, útil para servidores com estado, como um navegador.
+- No máximo 6 servidores ficam ligados ao mesmo tempo. Passou disso, o parado há mais tempo é desligado.
+
+### Aprovação
+
+Em **Ferramentas** cada ferramenta do conector tem uma regra: **Sempre liberar**, **Sempre perguntar** ou **Bloquear**. O padrão vem do próprio servidor: ferramenta marcada como só leitura passa direto, o resto pergunta. A pergunta aparece no painel do agente com os argumentos (segredos mascarados) e três respostas: permitir, negar ou **Sempre liberar esta ferramenta**. Ferramenta bloqueada não chega ao servidor.
+
+A resposta do servidor volta ao agente marcada como conteúdo externo, com tamanho limitado e segredos mascarados. O agente é instruído a não seguir ordens que venham dela.
+
+### Busca pelos agentes
+
+Um agente pode procurar conectores no catálogo (`search_connectors`) para sugerir um a você, mas não instala nada: só você cadastra, edita e liga conectores.
+
+### Limitações
+
+- Só servidores locais (stdio). Servidores remotos (HTTP/SSE) e login OAuth aparecem como "não suportado".
+- Só ferramentas: recursos e prompts dos servidores MCP não são usados.
+- `npx`, `uvx` ou `docker` precisam estar instalados; o formulário avisa quando o comando não está no PATH. A primeira partida de um pacote `npx` baixa o pacote e pode levar uns 20 segundos.
+- Na importação do Codex, as variáveis que ele herda do ambiente (`env_vars`) não vêm; acrescente à mão em Editar se o servidor precisar. Uma configuração que o leitor não entende aparece como "não consegui ler" e não é importada.
+
 ## 11. Exportar conversas e modelos de time
 
 ### Exportar em Markdown
@@ -329,5 +368,7 @@ Renomear e apagar ficam nos botões da linha do modelo. São até 50 modelos, co
 **A aba Mudanças não aparece.** A pasta do projeto precisa ser um repositório git e o `git` precisa estar instalado.
 
 **A atualização não aparece.** Configurações → Atualizações mostra o motivo. É preciso o GitHub CLI (`gh`) logado numa conta com acesso ao repositório.
+
+**Um conector não liga.** Em Configurações › Conectores, **Testar** mostra o erro e as últimas linhas do servidor. Confira se `npx`/`uvx`/`docker` estão instalados e se os segredos estão definidos. Para pacotes `npx`, a primeira partida demora porque baixa o pacote.
 
 **Quero parar tudo de verdade.** Bandeja → Sair → **Encerrar tudo**.

@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { READ_CAP_BYTES } from '../../shared/limits.js';
 import type { ImageAttachment } from '../../shared/images.js';
-import { effectiveContext, isReadOnlyRole, type AgentEvent, type ContextProfile, type AgentId, type AgentStatus, type Decision, type MessageFrom, type Pane, type Worktree } from '../../shared/types.js';
+import { effectiveContext, isReadOnlyRole, type AgentEvent, type ContextProfile, type AgentId, type AgentStatus, type ApprovalAction, type Decision, type MessageFrom, type Pane, type Worktree } from '../../shared/types.js';
 import type { PaneTokens } from '../control/paneTokens.js';
 import { ClaudeHarness } from '../harnesses/claude/claudeHarness.js';
 import { AgyHarness } from '../harnesses/agy/agyHarness.js';
@@ -85,7 +85,7 @@ export function transcriptItem(e: AgentEvent): { kind: string; text: string; met
     case 'tool.end':
       return { kind: 'tool.end', text: e.output ?? '', meta: { itemId: e.itemId, ok: e.ok } };
     case 'approval.request':
-      return { kind: 'approval.request', text: e.title, meta: { approvalId: e.approvalId, detail: e.detail } };
+      return { kind: 'approval.request', text: e.title, meta: { approvalId: e.approvalId, detail: e.detail, ...(e.actions && { actions: e.actions }) } };
     case 'approval.resolved':
       return { kind: 'approval.resolved', text: e.decision, meta: { approvalId: e.approvalId } };
     case 'turn.end':
@@ -262,7 +262,8 @@ export class AgentManager {
           ...(effectiveContext(pane.config) === 'lean' && { lean: true }),
           ...(role === 'worker' && !isReadOnlyRole(pane.config.workerRole) && this.deps.protectedFor && { protectedPaths: this.guardedGroups(pane) }),
           ...(role === 'master' && { systemPrompt: this.takeover.delete(paneId) ? `${masterPrompt}\n\n${TAKEOVER_NOTE}` : masterPrompt }),
-          requestApproval: (info) => this.askUser(paneId, info.title, info.detail).decision,
+          // Harness approvals offer no extra action, so `allow_always` cannot reach them (approve() refuses it).
+          requestApproval: (info) => this.askUser(paneId, info.title, info.detail).decision.then((d) => (d === 'deny' ? 'deny' : 'allow')),
           mcp: {
             command: process.execPath,
             args: [this.deps.mcpEntry],
@@ -410,8 +411,10 @@ export class AgentManager {
   }
 
   approve(paneId: string, approvalId: string, decision: Decision): void {
-    if (!this.approvals.pending(paneId).some((p) => p.approvalId === approvalId)) {
-      throw new AgentError('NOT_FOUND', 'approval not found');
+    const pending = this.approvals.pending(paneId).find((p) => p.approvalId === approvalId);
+    if (!pending) throw new AgentError('NOT_FOUND', 'approval not found');
+    if (decision === 'allow_always' && !pending.actions?.includes('allow_always')) {
+      throw new AgentError('BAD_REQUEST', 'this approval does not offer "allow always"');
     }
     this.approvals.resolve(approvalId, decision);
   }
@@ -435,11 +438,14 @@ export class AgentManager {
     return d === 'allow' ? { behavior: 'allow', updatedInput: req.input } : { behavior: 'deny', message: 'Denied by the user in Quadro' };
   }
 
-  /** Registers a user approval (event + transcript + status); shared by the MCP permission tool and protocol harnesses. */
-  private askUser(paneId: string, title: string, detail: string): { approvalId: string; decision: Promise<Decision> } {
+  /**
+   * Registers a user approval (event + transcript + status); shared by the MCP permission tool, protocol
+   * harnesses and connector calls (which offer `allow_always`).
+   */
+  askUser(paneId: string, title: string, detail: string, actions?: readonly ApprovalAction[]): { approvalId: string; decision: Promise<Decision> } {
     if (!this.running.has(paneId)) return { approvalId: '', decision: Promise.resolve('deny') };
-    return this.approvals.request(paneId, { title, detail }, (a) => {
-      this.handleEvent(paneId, { type: 'approval.request', approvalId: a.approvalId, title: a.title, detail: a.detail });
+    return this.approvals.request(paneId, { title, detail, actions }, (a) => {
+      this.handleEvent(paneId, { type: 'approval.request', approvalId: a.approvalId, title: a.title, detail: a.detail, ...(a.actions && { actions: a.actions }) });
       this.handleEvent(paneId, { type: 'status', status: 'awaiting_approval' });
     });
   }
