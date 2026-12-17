@@ -492,6 +492,8 @@ try {
     await cdp.waitFor(`!!document.querySelector('.settings')`, 5_000, 'settings open');
     await cdp.evaluate(`[...document.querySelectorAll('.set-nav-item')].find((b) => b.textContent.includes('Conectores')).click()`);
     await cdp.waitFor(`!!document.querySelector('[data-testid="connectors-section"]')`, 5_000, 'connectors section');
+    // The list replaces "Carregando…" and moves the button: click only after it settled (clicks are by position).
+    await cdp.waitFor(`document.querySelector('[data-testid="connectors-section"]').textContent.includes('Nenhum conector ainda')`, 5_000, 'connector list loaded');
     // a new connector by hand: the fake MCP server on this Node
     await cdp.click('[data-testid="connectors-new"]');
     await cdp.type('[data-testid="cf-name"]', 'fake');
